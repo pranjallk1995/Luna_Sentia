@@ -173,6 +173,7 @@ services:
       LUNAVITA_DB_PASSWORD: ${LUNAVITA_DB_PASSWORD:-lunavita-dev}
       LUNALUMIA_DB_PASSWORD: ${LUNALUMIA_DB_PASSWORD:-lunalumia-dev}
       LUNAFIORA_DB_PASSWORD: ${LUNAFIORA_DB_PASSWORD:-lunafiora-dev}
+      LUNASONAR_DB_PASSWORD: ${LUNASONAR_DB_PASSWORD:-lunasonar-dev}
       LUNALEXIA_DB_PASSWORD: ${LUNALEXIA_DB_PASSWORD:-lunalexia-dev}
       LUNAVIBIA_DB_PASSWORD: ${LUNAVIBIA_DB_PASSWORD:-lunavibia-dev}
       LUNAMONITOR_DB_PASSWORD: ${LUNAMONITOR_DB_PASSWORD:-lunasentia-dev}
@@ -238,6 +239,57 @@ services:
         aliases:
           - luna-sentia-adminer
 
+  # Code quality for every Luna app, side by side on its Projects page (http://localhost:19002). Its data is in
+  # the lunasonar database; sonar-scanner below fills it, nightly and with ./luna.sh sonar. Sign in as admin with
+  # LUNASENTIA_SONAR_PASSWORD (the first scan sets it; until then it is admin/admin).
+  sonarqube:
+    image: sonarqube:26.10.0.133078-community
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://luna-sentia-db:5432/lunasonar
+      SONAR_JDBC_USERNAME: lunasonar
+      SONAR_JDBC_PASSWORD: ${LUNASONAR_DB_PASSWORD:-lunasonar-dev}
+      SONAR_TELEMETRY_ENABLE: "false"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    ports:
+      - "127.0.0.1:19002:9000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9000/api/system/status | grep -q '\"status\":\"UP\"'"]
+      interval: 20s
+      timeout: 5s
+      start_period: 5m
+      retries: 6
+    networks:
+      sentia_network:
+        aliases:
+          - luna-sentia-sonarqube
+
+  # Scans every Luna_<App> folder beside Luna_Sentia (read-only) at SONAR_SCAN_AT each night; ./luna.sh sonar runs
+  # the same scan now. See sonar/scan.sh.
+  sonar-scanner:
+    image: sonarsource/sonar-scanner-cli:12.4.0.4321_8.4.0
+    restart: unless-stopped
+    depends_on:
+      - sonarqube
+    entrypoint: ["/bin/bash", "/scan.sh"]
+    command: ["--nightly"]
+    environment:
+      SONAR_HOST_URL: http://luna-sentia-sonarqube:9000
+      SONAR_ADMIN_PASSWORD: ${LUNASENTIA_SONAR_PASSWORD:-Luna-sentia-dev1}
+      SCAN_AT: ${SONAR_SCAN_AT:-03:00}
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ${LUNA_APPS_DIR:-..}:/repos:ro
+      - ./sonar/scan.sh:/scan.sh:ro
+    networks:
+      - sentia_network
+
 volumes:
   ollama_data:
     name: luna_sentia_ollama_data
@@ -245,6 +297,12 @@ volumes:
     name: luna_sentia_postgres_data
   imagegen_data:
     name: luna_sentia_imagegen
+  sonarqube_data:
+    name: luna_sentia_sonarqube_data
+  sonarqube_extensions:
+    name: luna_sentia_sonarqube_extensions
+  sonarqube_logs:
+    name: luna_sentia_sonarqube_logs
 
 # The shared network every Luna app joins as an external network.
 networks:

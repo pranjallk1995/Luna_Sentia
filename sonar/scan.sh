@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Analyse Luna apps with SonarQube, so its Projects page shows every app's code quality side by side.
+#
+#   scan.sh all|APP...    scan every Luna_<App> folder under /repos, or the named apps (visia, lumia, sentia, ...)
+#   scan.sh --nightly     scan every app at SCAN_AT (03:00 by default), then every day after
+#
+# Runs in the sonar-scanner container (./luna.sh sonar, and Sentia's nightly sonar-scanner service). The folder that
+# holds Luna_Sentia and the Luna_<App> folders is mounted read-only at /repos; each scan works in /tmp.
+# Git stays on, so files git ignores (notebooks, results, .env) are never read, and new code is told from old.
+#
+# Signing in: SonarQube starts with admin/admin. The first scan changes that to SONAR_ADMIN_PASSWORD, then each
+# scan makes a token for itself and revokes it when it is done, so no token is stored anywhere.
+# A coverage report an app's tests left at <repo>/.sonar/coverage.xml (Cobertura, as coverage.py writes it) or
+# <repo>/.sonar/lcov.info (as Vitest writes it) is sent too.
+set -euo pipefail
+
+HOST="${SONAR_HOST_URL:-http://luna-sentia-sonarqube:9000}"
+PASSWORD="${SONAR_ADMIN_PASSWORD:-Luna-sentia-dev1}"
+REPOS=/repos
+# Not code, or built from code. Tests are analysed as tests, apart from the code they test.
+EXCLUDED='**/node_modules/**,**/dist/**,**/docs/**,**/notebooks/**,**/results/**,**/*.min.js,**/package-lock.json'
+TESTS='**/tests/**,**/test_*.py,**/*.test.ts,**/*.test.tsx'
+
+log() { printf '%(%F %T)T [sonar] %s\n' -1 "$*"; }
+
+json() { python3 -c "import json,sys; print(json.load(sys.stdin)$1)"; }
+
+wait_until_up() {
+    local i
+    for i in $(seq 1 90); do
+        if [[ $(curl -fs "$HOST/api/system/status" 2>/dev/null | json "['status']" 2>/dev/null) == UP ]]; then
+            return 0
+        fi
+        ((i == 1)) && log "Waiting for SonarQube at $HOST to be up (its first start takes a few minutes)"
+        sleep 10
+    done
+    log "SonarQube did not come up at $HOST"
+    return 1
+}
+
+# The first time, admin/admin still works: replace it with SONAR_ADMIN_PASSWORD.
+sign_in() {
+    if curl -fs -u admin:admin "$HOST/api/authentication/validate" | grep -q '"valid":true'; then
+        log "Setting SonarQube's admin password (it was admin/admin)"
+        curl -fs -u admin:admin -X POST "$HOST/api/users/change_password" \
+            --data-urlencode login=admin --data-urlencode previousPassword=admin \
+            --data-urlencode "password=$PASSWORD" >/dev/null
+    fi
+    if ! curl -fs -u "admin:$PASSWORD" "$HOST/api/authentication/validate" | grep -q '"valid":true'; then
+        log "SonarQube refused admin with SONAR_ADMIN_PASSWORD (LUNASENTIA_SONAR_PASSWORD in Sentia's .env)"
+        return 1
+    fi
+    TOKEN_NAME="luna-scan-$(date +%s)"
+    TOKEN=$(curl -fs -u "admin:$PASSWORD" -X POST "$HOST/api/user_tokens/generate" \
+        --data-urlencode "name=$TOKEN_NAME" --data-urlencode type=GLOBAL_ANALYSIS_TOKEN | json "['token']")
+    trap revoke EXIT
+}
+
+revoke() {
+    curl -fs -u "admin:$PASSWORD" -X POST "$HOST/api/user_tokens/revoke" --data-urlencode "name=$TOKEN_NAME" >/dev/null || true
+}
+
+# Every Luna_<App> folder that is a git repository, as short names (sentia, visia, ...).
+all_apps() {
+    local dir
+    for dir in "$REPOS"/Luna_*/; do
+        [[ -d $dir/.git ]] && basename "$dir" | sed 's/^Luna_//' | tr '[:upper:]' '[:lower:]'
+    done
+}
+
+repo_of() {
+    local dir
+    for dir in "$REPOS"/Luna_*/; do
+        [[ $(basename "$dir" | sed 's/^Luna_//' | tr '[:upper:]' '[:lower:]') == "$1" ]] && { echo "${dir%/}"; return; }
+    done
+    return 1
+}
+
+scan_app() {
+    local app="$1" repo name version args=()
+    repo="$(repo_of "$app")" || { log "No Luna_${app^} folder in $REPOS"; return 1; }
+    name="Luna ${app^}"
+    version="$(git -C "$repo" describe --tags --abbrev=0 2>/dev/null || echo unreleased)"
+    [[ -f $repo/.sonar/coverage.xml ]] && args+=("-Dsonar.python.coverage.reportPaths=$repo/.sonar/coverage.xml")
+    [[ -f $repo/.sonar/lcov.info ]] && args+=("-Dsonar.javascript.lcov.reportPaths=$repo/.sonar/lcov.info")
+    log "Scanning $name ($version)"
+    sonar-scanner \
+        -Dsonar.host.url="$HOST" \
+        -Dsonar.token="$TOKEN" \
+        -Dsonar.projectKey="luna-$app" \
+        -Dsonar.projectName="$name" \
+        -Dsonar.projectVersion="$version" \
+        -Dsonar.projectBaseDir="$repo" \
+        -Dsonar.working.directory="/tmp/scannerwork/$app" \
+        -Dsonar.sources=. \
+        -Dsonar.exclusions="$EXCLUDED,$TESTS" \
+        -Dsonar.tests=. \
+        -Dsonar.test.inclusions="$TESTS" \
+        -Dsonar.test.exclusions="$EXCLUDED" \
+        -Dsonar.python.version=3.12 \
+        -Dsonar.qualitygate.wait=false \
+        "${args[@]}" >"/tmp/scannerwork/$app.log" 2>&1 \
+        && log "$name: done" \
+        || { log "$name: the scan failed; its last lines:"; tail -n 15 "/tmp/scannerwork/$app.log"; return 1; }
+}
+
+scan() {
+    local apps=("$@") app failed=()
+    [[ ${apps[*]:-all} == all ]] && mapfile -t apps < <(all_apps)
+    # Repositories belong to the host's user; git may only read them when told they are safe.
+    git config --global --add safe.directory '*'
+    mkdir -p /tmp/scannerwork
+    wait_until_up
+    sign_in
+    for app in "${apps[@]}"; do
+        scan_app "${app,,}" || failed+=("$app")
+    done
+    revoke
+    trap - EXIT
+    if ((${#failed[@]})); then
+        log "Scanned all but: ${failed[*]}"
+        return 1
+    fi
+    log "Scanned ${apps[*]}: see $HOST/projects (http://localhost:19002 on this machine)"
+}
+
+nightly() {
+    local at="${SCAN_AT:-03:00}" now next
+    while true; do
+        now=$(date +%s)
+        next=$(date -d "today $at" +%s)
+        ((next > now)) || next=$(date -d "tomorrow $at" +%s)
+        log "Next scan of every app: $(date -d "@$next" '+%F %R %Z')"
+        sleep $((next - now))
+        scan || log "The nightly scan did not finish; it runs again tomorrow"
+    done
+}
+
+if [[ ${1:-} == --nightly ]]; then
+    nightly
+else
+    scan "$@"
+fi

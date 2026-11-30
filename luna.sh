@@ -4,6 +4,7 @@
 #   ./luna.sh start [--watch] [--build | --no-pull] [APP...]   start Sentia, then the apps
 #   ./luna.sh stop [APP...]                                    stop the apps, then Sentia
 #   ./luna.sh status [APP...]                                  show each stack's containers
+#   ./luna.sh sonar [APP...]                                   scan the apps' code into SonarQube now
 #
 # start pulls each app's published images from GitHub Container Registry (ghcr.io)
 # and recreates containers whose image changed, so it also updates; --build builds
@@ -162,7 +163,7 @@ refuse_public_defaults() {
 
 start_sentia() {
     refuse_public_defaults "$SENTIA_DIR" sentia || exit 1
-    log "Starting Luna Sentia (PostgreSQL, Ollama, image model, model monitor, sign-on, Adminer, luna_sentia_network)"
+    log "Starting Luna Sentia (PostgreSQL, Ollama, image model, model monitor, sign-on, Adminer, SonarQube, luna_sentia_network)"
     # Only Sentia's own images; Ollama and Adminer update when you pull them yourself.
     images "$SENTIA_DIR" postgres auth monitor imagegen
     compose "$SENTIA_DIR" up -d --wait postgres ollama adminer
@@ -181,6 +182,8 @@ start_sentia() {
     compose "$SENTIA_DIR" up -d imagegen
     # The model pulls run in the background; apps start without waiting for them.
     compose "$SENTIA_DIR" up -d ollama-pull
+    # SonarQube takes minutes to start, so nothing waits for it; its scanner scans every app each night.
+    compose "$SENTIA_DIR" up -d sonarqube sonar-scanner
     remove_old_images "$SENTIA_DIR"
 }
 
@@ -306,8 +309,15 @@ status() {
     done
 }
 
+# Scan the apps (all of them, or the named ones) into SonarQube now, as its nightly scan does.
+sonar() {
+    compose "$SENTIA_DIR" up -d sonarqube
+    log "Scanning ${*:-every app} into SonarQube; see http://localhost:19002/projects"
+    compose "$SENTIA_DIR" run --rm --no-deps sonar-scanner "${@:-all}"
+}
+
 case "${1:-}" in
-    start | stop | status) command="$1"; shift; "$command" "$@" ;;
+    start | stop | status | sonar) command="$1"; shift; "$command" "$@" ;;
     -h | --help | help | "") usage ;;
     *) log "Unknown command: $1"; usage 1 ;;
 esac
