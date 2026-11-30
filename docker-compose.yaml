@@ -270,6 +270,21 @@ services:
         aliases:
           - luna-sentia-sonarqube
 
+  # The localhost ports of the apps that run on Docker Swarm, each page with a master and a backup copy: see
+  # proxy/Caddyfile. Swarm can only publish ports on every interface, so the apps publish none and this does.
+  proxy:
+    image: caddy:2.11.8-alpine
+    restart: unless-stopped
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:18002:18002"
+      - "127.0.0.1:18502:18502"
+    networks:
+      sentia_network:
+        aliases:
+          - luna-sentia-proxy
+
   # Scans every Luna_<App> folder beside Luna_Sentia (read-only) at SONAR_SCAN_AT each night; ./luna.sh sonar runs
   # the same scan now. See sonar/scan.sh.
   sonar-scanner:
@@ -304,8 +319,10 @@ volumes:
   sonarqube_logs:
     name: luna_sentia_sonarqube_logs
 
-# The shared network every Luna app joins as an external network.
+# The shared network every Luna app joins as an external network. An attachable overlay, so containers started
+# with Compose and services on Docker Swarm (./luna.sh start sets up a one-machine swarm) find each other by name.
 networks:
   sentia_network:
     name: luna_sentia_network
-    driver: bridge
+    driver: overlay
+    attachable: true

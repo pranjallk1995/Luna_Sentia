@@ -6,6 +6,11 @@
 #   ./luna.sh status [APP...]                                  show each stack's containers
 #   ./luna.sh sonar [APP...]                                   scan the apps' code into SonarQube now
 #
+# An app with a docker-stack.yaml runs on Docker Swarm instead of Compose: start sets up a swarm on this machine
+# (listening on 127.0.0.1 only) and deploys the stack, whose page has a master and a backup copy behind Sentia's
+# proxy, so updating the app never takes its page down. The first start with Swarm moves luna_sentia_network to
+# an overlay network, which stops every stack once.
+#
 # start pulls each app's published images from GitHub Container Registry (ghcr.io)
 # and recreates containers whose image changed, so it also updates; --build builds
 # them from the local source instead, and --no-pull uses the images already here.
@@ -161,8 +166,64 @@ refuse_public_defaults() {
     fi
 }
 
+NETWORK=luna_sentia_network
+
+# A one-machine swarm, listening on 127.0.0.1 only, for the apps with a docker-stack.yaml.
+ensure_swarm() {
+    [[ $(docker info --format '{{.Swarm.LocalNodeState}}') == active ]] && return 0
+    log "Starting Docker Swarm on this machine (127.0.0.1 only)"
+    docker swarm init --advertise-addr 127.0.0.1 --listen-addr 127.0.0.1:2377 >/dev/null
+}
+
+# luna_sentia_network was a bridge network before Swarm; Swarm services need an overlay. Moving it means every
+# container leaves it, so every stack stops once, then starts again on the new network.
+ensure_overlay_network() {
+    local driver
+    driver="$(docker network inspect -f '{{.Driver}}' "$NETWORK" 2>/dev/null || true)"
+    [[ -z $driver || $driver == overlay ]] && return 0
+    log "Moving $NETWORK to an overlay network so Swarm services can join it; every stack stops once"
+    local all=() app
+    read -ra all <<<"$(discover_apps)"
+    for app in "${all[@]}"; do compose "$(app_dir "$app")" --profile host down 2>/dev/null || true; done
+    compose "$SENTIA_DIR" --profile '*' down 2>/dev/null || true
+    docker network rm "$NETWORK" >/dev/null
+}
+
+# Is this app deployed to Swarm (it has a docker-stack.yaml)?
+is_stack() {
+    [[ -f "$(app_dir "$1")/docker-stack.yaml" ]]
+}
+
+stack_services() {
+    docker compose --project-directory "$1" -f "$1/docker-stack.yaml" config --services
+}
+
+# Deploy an app's docker-stack.yaml as the stack luna_<app>, with the images images() pulled or built. Compose
+# fills in .env values (docker stack deploy reads no .env) into a private file deleted once deployed. Waits until
+# every service runs its new tasks: each replaces itself start-first, and rolls back if the new one is not healthy.
+deploy_stack() {
+    local dir="$1" app="$2" rendered status=0
+    # The Compose copies of these services (from before Swarm, or a manual docker compose up) give way.
+    compose "$dir" rm -sf $(stack_services "$dir") >/dev/null 2>&1 || true
+    rendered="$(mktemp)"
+    chmod 600 "$rendered"
+    docker compose --project-directory "$dir" -f "$dir/docker-stack.yaml" config | sed '/^name:/d' >"$rendered"
+    docker stack deploy --detach=false --resolve-image never --prune -c "$rendered" "luna_$app" >/dev/null || status=$?
+    rm -f "$rendered"
+    return "$status"
+}
+
+# Remove an app's stack and wait until its containers are gone.
+remove_stack() {
+    local app="$1"
+    docker stack rm "luna_$app" >/dev/null 2>&1 || return 0
+    until [[ -z $(docker ps -aq --filter "label=com.docker.stack.namespace=luna_$app") ]]; do sleep 1; done
+}
+
 start_sentia() {
     refuse_public_defaults "$SENTIA_DIR" sentia || exit 1
+    ensure_swarm
+    ensure_overlay_network
     log "Starting Luna Sentia (PostgreSQL, Ollama, image model, model monitor, sign-on, Adminer, SonarQube, luna_sentia_network)"
     # Only Sentia's own images; Ollama and Adminer update when you pull them yourself.
     images "$SENTIA_DIR" postgres auth monitor imagegen
@@ -184,6 +245,12 @@ start_sentia() {
     compose "$SENTIA_DIR" up -d ollama-pull
     # SonarQube takes minutes to start, so nothing waits for it; its scanner scans every app each night.
     compose "$SENTIA_DIR" up -d sonarqube sonar-scanner
+    # The ports of the apps on Swarm. Their Compose copies, if any still run, give the ports up first.
+    local app
+    for app in $(discover_apps); do
+        is_stack "$app" && compose "$(app_dir "$app")" rm -sf $(stack_services "$(app_dir "$app")") >/dev/null 2>&1
+    done
+    compose "$SENTIA_DIR" up -d proxy
     remove_old_images "$SENTIA_DIR"
 }
 
@@ -233,7 +300,14 @@ start() {
         if [[ $app == vibia ]] && ! start_vibia_speaker_helper; then
             log "The speaker helper did not start; Vibia plays in the browser only"
         fi
-        if ! { refuse_public_defaults "$(app_dir "$app")" "$app" && images "$(app_dir "$app")" \
+        if is_stack "$app"; then
+            if ! { refuse_public_defaults "$(app_dir "$app")" "$app" && images "$(app_dir "$app")" $(stack_services "$(app_dir "$app")") \
+                   && deploy_stack "$(app_dir "$app")" "$app" && remove_old_images "$(app_dir "$app")"; }; then
+                log "Luna ${app^} did not deploy; see '$0 status ${app}' and 'docker service logs luna_${app}_mcp'"
+                failed+=("$app")
+                continue
+            fi
+        elif ! { refuse_public_defaults "$(app_dir "$app")" "$app" && images "$(app_dir "$app")" \
                && compose "$(app_dir "$app")" up -d --wait && remove_old_images "$(app_dir "$app")"; }; then
             log "Luna ${app^} did not start; see '$0 status ${app}' and its containers' logs"
             failed+=("$app")
@@ -269,6 +343,10 @@ watch_apps() {
     WATCHERS=()
     trap stop_watchers INT TERM
     for app in "${APPS[@]}"; do
+        if is_stack "$app"; then
+            log "Luna ${app^} runs on Swarm, so it is not watched: ./luna.sh start --build $app updates it, without downtime"
+            continue
+        fi
         (compose "$(app_dir "$app")" watch --no-up --quiet 2>&1 | stamp_lines "$app") &
         WATCHERS+=($!)
     done
@@ -292,6 +370,7 @@ stop() {
     resolve_apps "$@"
     for ((i = ${#APPS[@]} - 1; i >= 0; i--)); do
         log "Stopping Luna ${APPS[i]^}"
+        is_stack "${APPS[i]}" && remove_stack "${APPS[i]}"
         compose "$(app_dir "${APPS[i]}")" --profile host down
     done
     if $stop_sentia; then
@@ -306,6 +385,10 @@ status() {
     for app in sentia "${APPS[@]}"; do
         log "Luna ${app^}"
         compose "$(app_dir "$app")" --profile host ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+        if [[ $app != sentia ]] && is_stack "$app"; then
+            docker service ls --filter "label=com.docker.stack.namespace=luna_$app" --format 'table {{.Name}}\t{{.Replicas}}\t{{.Image}}'
+            docker ps --filter "label=com.docker.stack.namespace=luna_$app" --format 'table {{.Names}}\t{{.Status}}'
+        fi
     done
 }
 

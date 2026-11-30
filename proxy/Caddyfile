@@ -1,0 +1,45 @@
+# Sentia's proxy: the localhost ports of the apps that run on Docker Swarm (Swarm can only publish ports on every
+# interface, so they publish none and these do, on 127.0.0.1 only).
+#
+# A page has a master and a backup copy: `lb_policy first` sends every request to the master while it is healthy,
+# and to the backup while the master is down or being replaced. A request already sent when the master stops is
+# tried again on the backup, so an update never shows an error page. A backend runs once and replaces itself
+# start-first; a request that finds it restarting is tried again for a few seconds.
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+(page) {
+	lb_policy first
+	lb_try_duration 20s
+	lb_try_interval 250ms
+	fail_duration 15s
+	health_uri /health
+	health_interval 2s
+	health_timeout 2s
+	health_fails 1
+	health_passes 2
+	flush_interval -1
+}
+
+(backend) {
+	lb_try_duration 30s
+	lb_try_interval 500ms
+	flush_interval -1
+}
+
+# Luna Lumia
+:18502 {
+	reverse_proxy luna-lumia-ui:8501 luna-lumia-ui-backup:8501 {
+		import page
+	}
+}
+:18002 {
+	reverse_proxy luna-lumia-mcp:8000 {
+		import backend
+	}
+}
