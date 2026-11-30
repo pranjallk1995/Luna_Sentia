@@ -545,6 +545,12 @@ Screens only one app has. Their classes use the app's prefix.
 
 ### Lumia: PC tab
 
+- **Software Lumia uses on the PC** (`ll-software-panel`) comes first: a row per PC with a
+  tile each for iCUE, OpenRGB, and FanControl (`ll-software`). A dot shows the state, green
+  for **Detected** (with how many devices, or fans and the fan mode), rose with a rose
+  border for **Not found** (with the reason and a **Download** link), and pulsing while it
+  is **Checking**. **Setup guide** opens the wiki's software list. iCUE and OpenRGB come
+  from the same check as Add lights; FanControl from the fan state.
 - A top row (`ll-pc-top`): the device strip (`ll-pc-devices`), one compact chip per PC
   light with its icon, name, and a dot in its color (details in the `title`), and, when a
   PC's bridge has fan control, the **Fans** box (`ll-pc-fans`) with Silent, Standard,
