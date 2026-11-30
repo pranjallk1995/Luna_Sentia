@@ -186,7 +186,8 @@ ensure_overlay_network() {
     read -ra all <<<"$(discover_apps)"
     for app in "${all[@]}"; do compose "$(app_dir "$app")" --profile host down 2>/dev/null || true; done
     compose "$SENTIA_DIR" --profile '*' down 2>/dev/null || true
-    docker network rm "$NETWORK" >/dev/null
+    # Compose removes it with Sentia once nothing else is on it.
+    docker network rm "$NETWORK" >/dev/null 2>&1 || true
 }
 
 # Is this app deployed to Swarm (it has a docker-stack.yaml)?
@@ -248,7 +249,9 @@ start_sentia() {
     # The ports of the apps on Swarm. Their Compose copies, if any still run, give the ports up first.
     local app
     for app in $(discover_apps); do
-        is_stack "$app" && compose "$(app_dir "$app")" rm -sf $(stack_services "$(app_dir "$app")") >/dev/null 2>&1
+        if is_stack "$app"; then
+            compose "$(app_dir "$app")" rm -sf $(stack_services "$(app_dir "$app")") >/dev/null 2>&1 || true
+        fi
     done
     compose "$SENTIA_DIR" up -d proxy
     remove_old_images "$SENTIA_DIR"
@@ -301,7 +304,7 @@ start() {
             log "The speaker helper did not start; Vibia plays in the browser only"
         fi
         if is_stack "$app"; then
-            if ! { refuse_public_defaults "$(app_dir "$app")" "$app" && images "$(app_dir "$app")" $(stack_services "$(app_dir "$app")") \
+            if ! { refuse_public_defaults "$(app_dir "$app")" "$app" && images "$(app_dir "$app")" \
                    && deploy_stack "$(app_dir "$app")" "$app" && remove_old_images "$(app_dir "$app")"; }; then
                 log "Luna ${app^} did not deploy; see '$0 status ${app}' and 'docker service logs luna_${app}_mcp'"
                 failed+=("$app")
@@ -370,7 +373,7 @@ stop() {
     resolve_apps "$@"
     for ((i = ${#APPS[@]} - 1; i >= 0; i--)); do
         log "Stopping Luna ${APPS[i]^}"
-        is_stack "${APPS[i]}" && remove_stack "${APPS[i]}"
+        if is_stack "${APPS[i]}"; then remove_stack "${APPS[i]}"; fi
         compose "$(app_dir "${APPS[i]}")" --profile host down
     done
     if $stop_sentia; then
@@ -392,8 +395,12 @@ status() {
     done
 }
 
-# Scan the apps (all of them, or the named ones) into SonarQube now, as its nightly scan does.
+# Scan the apps (all of them, or the named ones) into SonarQube now, as its nightly scan does, after measuring
+# their tests' coverage (sonar/coverage.sh), which the nightly scan reuses.
 sonar() {
+    local apps=("$@")
+    ((${#apps[@]})) || read -ra apps <<<"sentia $(discover_apps)"
+    "$SENTIA_DIR/sonar/coverage.sh" "$ROOT" "${apps[@]}"
     compose "$SENTIA_DIR" up -d sonarqube
     log "Scanning ${*:-every app} into SonarQube; see http://localhost:19002/projects"
     compose "$SENTIA_DIR" run --rm --no-deps sonar-scanner "${@:-all}"

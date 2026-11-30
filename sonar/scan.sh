@@ -10,8 +10,8 @@
 #
 # Signing in: SonarQube starts with admin/admin. The first scan changes that to SONAR_ADMIN_PASSWORD, then each
 # scan makes a token for itself and revokes it when it is done, so no token is stored anywhere.
-# A coverage report an app's tests left at <repo>/.sonar/coverage.xml (Cobertura, as coverage.py writes it) or
-# <repo>/.sonar/lcov.info (as Vitest writes it) is sent too.
+# Coverage comes from sonar/coverage.sh (./luna.sh sonar runs it first): its reports for each app are mounted at
+# /reports/<app>/coverage-<service>.xml; the nightly scan sends the latest ones.
 set -euo pipefail
 
 HOST="${SONAR_HOST_URL:-http://luna-sentia-sonarqube:9000}"
@@ -81,8 +81,9 @@ scan_app() {
     repo="$(repo_of "$app")" || { log "No Luna_${app^} folder in $REPOS"; return 1; }
     name="Luna ${app^}"
     version="$(git -C "$repo" describe --tags --abbrev=0 2>/dev/null || echo unreleased)"
-    [[ -f $repo/.sonar/coverage.xml ]] && args+=("-Dsonar.python.coverage.reportPaths=$repo/.sonar/coverage.xml")
-    [[ -f $repo/.sonar/lcov.info ]] && args+=("-Dsonar.javascript.lcov.reportPaths=$repo/.sonar/lcov.info")
+    local reports
+    reports="$(ls /reports/"$app"/coverage-*.xml 2>/dev/null | paste -sd, -)"
+    [[ -n $reports ]] && args+=("-Dsonar.python.coverage.reportPaths=$reports")
     log "Scanning $name ($version)"
     sonar-scanner \
         -Dsonar.host.url="$HOST" \

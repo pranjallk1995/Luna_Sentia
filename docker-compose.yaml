@@ -302,6 +302,7 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - ${LUNA_APPS_DIR:-..}:/repos:ro
       - ./sonar/scan.sh:/scan.sh:ro
+      - ./sonar/reports:/reports:ro
     networks:
       - sentia_network
 
