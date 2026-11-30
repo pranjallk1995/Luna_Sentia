@@ -103,6 +103,8 @@ it. The latest releases:
 
 ## Documentation
 
+Every Luna app's interface follows one shared [UI style guide](UI_STYLE_GUIDE.md), kept here.
+
 The [wiki](https://github.com/pranjallk1995/Luna_Sentia/wiki) has the full reference:
 
 | Page | What's in it |
