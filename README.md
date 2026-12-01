@@ -94,7 +94,7 @@ it. The latest releases:
 | [Luna Sentia](https://github.com/pranjallk1995/Luna_Sentia) | [v2.1.1](https://github.com/pranjallk1995/Luna_Sentia/releases/tag/v2.1.1) |
 | [Luna Fiora](https://github.com/pranjallk1995/Luna_Fiora) | Early access: no releases yet, `latest` images from `main` |
 | [Luna Lexia](https://github.com/pranjallk1995/Luna_Lexia) | [v2.5.1](https://github.com/pranjallk1995/Luna_Lexia/releases/tag/v2.5.1) |
-| [Luna Lumia](https://github.com/pranjallk1995/Luna_Lumia) | [v3.3.2](https://github.com/pranjallk1995/Luna_Lumia/releases/tag/v3.3.2) |
+| [Luna Lumia](https://github.com/pranjallk1995/Luna_Lumia) | [v3.3.3](https://github.com/pranjallk1995/Luna_Lumia/releases/tag/v3.3.3) |
 | [Luna Socia](https://github.com/pranjallk1995/Luna_Socia) | [v3.0.1](https://github.com/pranjallk1995/Luna_Socia/releases/tag/v3.0.1) |
 | [Luna Unia](https://github.com/pranjallk1995/Luna_Unia) | [v2.1.0](https://github.com/pranjallk1995/Luna_Unia/releases/tag/v2.1.0) |
 | [Luna Vibia](https://github.com/pranjallk1995/Luna_Vibia) | [v2.1.4](https://github.com/pranjallk1995/Luna_Vibia/releases/tag/v2.1.4) |
