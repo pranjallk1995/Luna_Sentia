@@ -199,13 +199,19 @@ stack_services() {
     docker compose --project-directory "$1" -f "$1/docker-stack.yaml" config --services
 }
 
+# The stack's services that docker-compose.yaml has too: their Compose copies give way to the stack. A page's backup
+# exists only in the stack, and naming it would make compose rm refuse to remove anything.
+compose_copies() {
+    comm -12 <(stack_services "$1" | sort) <(compose "$1" config --services 2>/dev/null | sort)
+}
+
 # Deploy an app's docker-stack.yaml as the stack luna_<app>, with the images images() pulled or built. Compose
 # fills in .env values (docker stack deploy reads no .env) into a private file deleted once deployed. Waits until
 # every service runs its new tasks: each replaces itself start-first, and rolls back if the new one is not healthy.
 deploy_stack() {
     local dir="$1" app="$2" rendered status=0
     # The Compose copies of these services (from before Swarm, or a manual docker compose up) give way.
-    compose "$dir" rm -sf $(stack_services "$dir") >/dev/null 2>&1 || true
+    compose "$dir" rm -sf $(compose_copies "$dir") >/dev/null 2>&1 || true
     rendered="$(mktemp)"
     chmod 600 "$rendered"
     docker compose --project-directory "$dir" -f "$dir/docker-stack.yaml" config | sed '/^name:/d' >"$rendered"
@@ -250,7 +256,7 @@ start_sentia() {
     local app
     for app in $(discover_apps); do
         if is_stack "$app"; then
-            compose "$(app_dir "$app")" rm -sf $(stack_services "$(app_dir "$app")") >/dev/null 2>&1 || true
+            compose "$(app_dir "$app")" rm -sf $(compose_copies "$(app_dir "$app")") >/dev/null 2>&1 || true
         fi
     done
     compose "$SENTIA_DIR" up -d proxy
