@@ -74,3 +74,46 @@
 		import page
 	}
 }
+
+# Luna Lexia
+:18501 {
+	reverse_proxy luna-lexia-ui:8501 luna-lexia-ui-backup:8501 {
+		import page
+	}
+}
+:18001 {
+	reverse_proxy luna-lexia-mcp:8000 {
+		import backend
+	}
+}
+
+# Luna Socia (one copy: its models would not fit on the GPU twice)
+:18503 {
+	reverse_proxy luna-socia-ui:8501 {
+		import backend
+	}
+}
+
+# Luna Vibia
+:18504 {
+	reverse_proxy luna-vibia-ui:8501 luna-vibia-ui-backup:8501 {
+		import page
+	}
+}
+:18004 {
+	reverse_proxy luna-vibia-mcp:8000 {
+		import backend
+	}
+}
+
+# Luna Visia
+:18505 {
+	reverse_proxy luna-visia-ui:8501 luna-visia-ui-backup:8501 {
+		import page
+	}
+}
+:18005 {
+	reverse_proxy luna-visia-mcp:8000 {
+		import backend
+	}
+}
