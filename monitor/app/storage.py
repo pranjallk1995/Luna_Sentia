@@ -103,14 +103,14 @@ class Storage:
                 self.volumes_problem = str(error)
             await asyncio.sleep(VOLUME_SECONDS)
 
-    def report(self, databases: list[dict[str, Any]] | None, databases_problem: str | None = None) -> dict[str, Any]:
-        """Per app: its database and volumes and their total, largest first; and the disk all volumes take."""
+    def per_app(self, databases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Each app's databases and volumes and their total, largest first."""
         apps: dict[str, dict[str, Any]] = {}
 
         def entry(app: str) -> dict[str, Any]:
             return apps.setdefault(app, {"app": app, "databases": [], "volumes": [], "total_bytes": 0})
 
-        for row in databases or []:
+        for row in databases:
             item = entry(app_of_database(row["name"]))
             item["databases"].append({"name": row["name"], "bytes": row["bytes"], "size": human(row["bytes"])})
             item["total_bytes"] += row["bytes"] or 0
@@ -122,6 +122,11 @@ class Storage:
         ordered = sorted(apps.values(), key=lambda item: -item["total_bytes"])
         for item in ordered:
             item["total"] = human(item["total_bytes"])
+        return ordered
+
+    def report(self, databases: list[dict[str, Any]] | None, databases_problem: str | None = None) -> dict[str, Any]:
+        """Per app: its database and volumes and their total, largest first; and the disk all volumes take."""
+        ordered = self.per_app(databases or [])
         volumes_total = sum((self.volumes or {}).values()) if self.volumes else None
         notes = []
         if databases_problem:
