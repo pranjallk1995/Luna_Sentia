@@ -79,12 +79,14 @@ jobs:
           FOLDER: ${{ steps.names.outputs.folder }}
         run: |
           # What is code and what is a test: read from scan.sh, so CI and the nightly scan never differ.
-          eval "$(grep -E '^(EXCLUDED|TESTS)=' apps/Luna_Sentia/sonar/scan.sh)"
+          eval "$(grep -E '^(EXCLUDED|TESTS|COVERAGE_EXCLUDED)=' apps/Luna_Sentia/sonar/scan.sh)"
           reports_dir="$PWD/apps/Luna_Sentia/sonar/reports/$APP"
           version="$(git -C "apps/$FOLDER" describe --tags --abbrev=0 2>/dev/null || echo unreleased)"
           coverage=()
           reports="$(cd "$reports_dir" 2>/dev/null && ls coverage-*.xml 2>/dev/null | sed 's#^#/reports/#' | paste -sd, -)"
           [[ -n $reports ]] && coverage=("-Dsonar.python.coverage.reportPaths=$reports")
+          lcov="$(cd "$reports_dir" 2>/dev/null && ls lcov-*.info 2>/dev/null | sed 's#^#/reports/#' | paste -sd, -)"
+          [[ -n $lcov ]] && coverage+=("-Dsonar.javascript.lcov.reportPaths=$lcov")
           echo "Luna ${APP^} $version; coverage reports: ${reports:-none}"
           mkdir -p "$reports_dir"
           # As the runner's user, so the scanner's cache goes where that user can write. SonarQube is reached
@@ -98,6 +100,7 @@ jobs:
               -Dsonar.working.directory=/tmp/scannerwork \
               -Dsonar.sources=. \
               -Dsonar.exclusions="$EXCLUDED,$TESTS" \
+              -Dsonar.coverage.exclusions="$COVERAGE_EXCLUDED" \
               -Dsonar.tests=. \
               -Dsonar.test.inclusions="$TESTS" \
               -Dsonar.test.exclusions="$EXCLUDED" \

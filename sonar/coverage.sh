@@ -66,6 +66,28 @@ text = re.sub(r'filename="', 'filename="' + prefix, text)
 open(path, "w").write(text)
 PY
     done < <(services_of "$dir")
+    measure_web "$app" "$dir" "$out"
+}
+
+# An app's React frontend (ui/web) under its vitest tests, as lcov for SonarQube. Only its TypeScript modules
+# (src/**/*.ts) count: React components (.tsx) are left out of coverage (scan.sh's COVERAGE_EXCLUDED). The
+# folder is copied without node_modules and installed from its lockfile, so the run matches CI.
+measure_web() {
+    local app="$1" dir="$2" out="$3" web="$2/ui/web"
+    [[ -f $web/package.json ]] && grep -q '"@vitest/coverage-v8"' "$web/package.json" || return 0
+    log "Luna ${app^} ui/web: running its vitest tests under coverage"
+    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/npm \
+        -v "$web:/src:ro" -v "$out:/out" node:22-slim sh -c '
+            mkdir -p /tmp/web && cd /src && tar cf - --exclude=node_modules --exclude=dist --exclude=coverage . | tar xf - -C /tmp/web
+            cd /tmp/web && npm ci --silent --no-audit --no-fund >/dev/null 2>&1 || exit 3
+            npx vitest run --coverage.enabled --coverage.provider=v8 --coverage.reporter=lcovonly \
+                --coverage.reportsDirectory=/tmp/cov --coverage.include="src/**/*.ts" >/tmp/tests.log 2>&1
+            status=$?
+            [ -f /tmp/cov/lcov.info ] || { tail -n 5 /tmp/tests.log; exit 4; }
+            # SonarQube matches files by their path in the repo: ui/web/src/api.ts, not src/api.ts.
+            sed -e "s#^SF:/tmp/web/#SF:#" -e "s#^SF:#SF:ui/web/#" /tmp/cov/lcov.info > /out/lcov-ui-web.info
+            [ $status -eq 0 ] || { echo "(some tests failed; coverage is still reported)"; tail -n 3 /tmp/tests.log; }' \
+        || log "Luna ${app^} ui/web: could not measure coverage"
 }
 
 for app in "$@"; do

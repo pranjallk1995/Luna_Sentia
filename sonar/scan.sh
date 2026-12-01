@@ -22,6 +22,9 @@ REPOS=/repos
 # Not code, or built from code. Tests are analysed as tests, apart from the code they test.
 EXCLUDED='**/node_modules/**,**/dist/**,**/docs/**,**/notebooks/**,**/results/**,**/*.min.js,**/package-lock.json'
 TESTS='**/tests/**,**/test_*.py,**/*.test.ts,**/*.test.tsx'
+# Left out of coverage: React components and plain page scripts, checked by building and by looking at the page
+# rather than by unit tests. Their code is still analysed for bugs and smells.
+COVERAGE_EXCLUDED='**/*.tsx,**/static/**/*.js'
 
 log() { printf '%(%F %T)T [sonar] %s\n' -1 "$*"; }
 
@@ -122,6 +125,9 @@ scan_app() {
     local reports
     reports="$(ls /reports/"$app"/coverage-*.xml 2>/dev/null | paste -sd, -)"
     [[ -n $reports ]] && args+=("-Dsonar.python.coverage.reportPaths=$reports")
+    local lcov
+    lcov="$(ls /reports/"$app"/lcov-*.info 2>/dev/null | paste -sd, -)"
+    [[ -n $lcov ]] && args+=("-Dsonar.javascript.lcov.reportPaths=$lcov")
     log "Scanning $name ($version)"
     sonar-scanner \
         -Dsonar.host.url="$HOST" \
@@ -133,6 +139,7 @@ scan_app() {
         -Dsonar.working.directory="/tmp/scannerwork/$app" \
         -Dsonar.sources=. \
         -Dsonar.exclusions="$EXCLUDED,$TESTS" \
+        -Dsonar.coverage.exclusions="$COVERAGE_EXCLUDED" \
         -Dsonar.tests=. \
         -Dsonar.test.inclusions="$TESTS" \
         -Dsonar.test.exclusions="$EXCLUDED" \
