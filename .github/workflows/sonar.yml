@@ -38,14 +38,14 @@ jobs:
 
       # The whole history and tags: SonarQube tells new code from old by it, and the version is the latest tag.
       - name: Check out the app
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           path: apps/${{ steps.names.outputs.folder }}
           fetch-depth: 0
 
       - name: Check out Luna Sentia's SonarQube scripts
         if: inputs.app != 'sentia'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: pranjallk1995/Luna_Sentia
           path: apps/Luna_Sentia
@@ -71,7 +71,8 @@ jobs:
           [[ -n $reports ]] && coverage=("-Dsonar.python.coverage.reportPaths=$reports")
           echo "Luna ${APP^} $version; coverage reports: ${reports:-none}"
           mkdir -p "$reports_dir"
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e SONAR_HOST_URL -e SONAR_TOKEN \
+          # As the runner's user, so the scanner's cache goes where that user can write.
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e SONAR_USER_HOME=/tmp/.sonar -e SONAR_HOST_URL -e SONAR_TOKEN \
             -v "$PWD/apps/$FOLDER:/usr/src" -v "$reports_dir:/reports:ro" sonarsource/sonar-scanner-cli \
             -Dsonar.projectKey="luna-$APP" \
             -Dsonar.projectName="Luna ${APP^}" \
