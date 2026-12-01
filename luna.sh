@@ -457,12 +457,24 @@ stop() {
     for ((i = ${#APPS[@]} - 1; i >= 0; i--)); do
         log "Stopping Luna ${APPS[i]^}"
         if is_stack "${APPS[i]}"; then remove_stack "${APPS[i]}"; fi
-        compose "$(app_dir "${APPS[i]}")" --profile host down
+        compose_down "$(app_dir "${APPS[i]}")" --profile host
     done
     if $stop_sentia; then
         log "Stopping Luna Sentia"
-        compose "$SENTIA_DIR" down
+        compose_down "$SENTIA_DIR"
     fi
+}
+
+# compose down, skipped when the Compose project has no containers or networks left (a Swarm app's usually has
+# none), so Compose neither warns "No resource found to remove" nor spends time loading the project.
+compose_down() {
+    local dir="$1" project
+    shift
+    project="$(basename "$dir")"
+    project="${project,,}"
+    [[ -n $(docker ps -aq --filter "label=com.docker.compose.project=$project") ||
+        -n $(docker network ls -q --filter "label=com.docker.compose.project=$project") ]] || return 0
+    compose "$dir" "$@" down
 }
 
 status() {
