@@ -12,6 +12,8 @@
 # SONAR_ADMIN_PASSWORD, then makes a token for itself and revokes it when it is done, so no token is stored anywhere.
 # Coverage comes from sonar/coverage.sh (./luna.sh sonar runs it first): its reports for each app are mounted at
 # /reports/<app>/coverage-<service>.xml; the nightly scan sends the latest ones.
+# Every app is held to the quality gate "Luna way": Sonar way with tests covering at least 70% of the code, of new
+# code and of the whole app. Each scan creates it if missing and makes it the default (ensure_gate).
 set -euo pipefail
 
 HOST="${SONAR_HOST_URL:-http://luna-sentia-sonarqube:9000}"
@@ -62,6 +64,34 @@ sign_in() {
     TOKEN=$(curl -fs -u "admin:$PASSWORD" -X POST "$HOST/api/user_tokens/generate" \
         --data-urlencode "name=$TOKEN_NAME" --data-urlencode type=GLOBAL_ANALYSIS_TOKEN | json "['token']")
     trap revoke EXIT
+}
+
+# The quality gate every app is held to: Sonar way (built in, and not editable), copied as "Luna way" with tests
+# covering at least MIN_COVERAGE percent of the code, both of new code and of the whole app. Made the default.
+GATE="Luna way"
+MIN_COVERAGE=70
+
+api() { curl -fs -u "admin:$PASSWORD" "$@"; }
+
+ensure_gate() {
+    local conditions id metric
+    if ! api "$HOST/api/qualitygates/show" --get --data-urlencode "name=$GATE" >/dev/null; then
+        log "Creating the quality gate $GATE: Sonar way with at least $MIN_COVERAGE% coverage"
+        api -X POST "$HOST/api/qualitygates/copy" --data-urlencode "sourceName=Sonar way" --data-urlencode "name=$GATE" >/dev/null
+    fi
+    conditions="$(api "$HOST/api/qualitygates/show" --get --data-urlencode "name=$GATE" \
+        | json "['conditions']" | python3 -c "import ast,sys; [print(c['id'], c['metric']) for c in ast.literal_eval(sys.stdin.read())]")"
+    for metric in new_coverage coverage; do
+        id="$(awk -v m="$metric" '$2 == m { print $1 }' <<<"$conditions")"
+        if [[ -n $id ]]; then
+            api -X POST "$HOST/api/qualitygates/update_condition" --data-urlencode "id=$id" \
+                --data-urlencode "metric=$metric" --data-urlencode op=LT --data-urlencode "error=$MIN_COVERAGE" >/dev/null
+        else
+            api -X POST "$HOST/api/qualitygates/create_condition" --data-urlencode "gateName=$GATE" \
+                --data-urlencode "metric=$metric" --data-urlencode op=LT --data-urlencode "error=$MIN_COVERAGE" >/dev/null
+        fi
+    done
+    api -X POST "$HOST/api/qualitygates/set_as_default" --data-urlencode "name=$GATE" >/dev/null
 }
 
 revoke() {
@@ -121,6 +151,7 @@ scan() {
     mkdir -p /tmp/scannerwork
     wait_until_up
     sign_in
+    ensure_gate || log "Could not set up the quality gate $GATE; scanning against the current default"
     for app in "${apps[@]}"; do
         scan_app "${app,,}" || failed+=("$app")
     done
