@@ -99,7 +99,8 @@ def draw(job: dict) -> None:
     pipe.to("cuda")
     # Decoding a 1024-pixel picture in one piece needs about 5 GB more of the GPU; in tiles, a few hundred MB.
     pipe.vae.enable_tiling()
-    saved = torch.load(job["read"])
+    # Only tensors (and None), written by the read pass above: weights_only refuses anything else.
+    saved = torch.load(job["read"], weights_only=True)
     embeds = saved["embeds"].to("cuda", torch.bfloat16)
     mask = None if saved["mask"] is None else saved["mask"].to("cuda")
     pad = saved["pad"].to("cuda")

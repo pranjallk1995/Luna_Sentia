@@ -152,7 +152,7 @@ function changeFilter() {
   remember("filter", JSON.stringify({ apps: [...filter.apps] }));
   connect();
   if (current === "live") drawLive();
-  if (current === "history") loadHistory();
+  if (current === "history") void loadHistory();
 }
 
 /* The four numbers of the Now row, each with a sparkline of the window. */
@@ -592,7 +592,7 @@ async function loadHistory() {
     error.textContent = problem.message;
     error.hidden = false;
   }
-  if (Date.now() - past.diskAt > 5 * 60000) loadDisk();
+  if (Date.now() - past.diskAt > 5 * 60000) void loadDisk();
 }
 
 async function loadDisk() {
@@ -760,7 +760,7 @@ function show(section) {
   clearInterval(historyTimer);
   if (current === "live") drawLive();
   if (current === "history") {
-    loadHistory();
+    void loadHistory();
     historyTimer = setInterval(loadHistory, 60000);
   }
 }
@@ -796,7 +796,7 @@ document.addEventListener("click", (event) => {
     past.range = Number(range);
     remember("range", past.range);
     pressed("[data-range]", "range", past.range);
-    loadHistory();
+    void loadHistory();
   }
 });
 let resizeTimer = null;
