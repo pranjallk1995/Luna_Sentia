@@ -1,0 +1,86 @@
+# Analyse a Luna app with SonarQube on every push to main. Its tests run under coverage in each service's image
+# (sonar/coverage.sh), then the scanner sends the code, its tests and their coverage to SonarQube: the same
+# analysis the nightly scan makes (sonar/scan.sh), with the same project key, so the dashboard keeps one history
+# per app. Each app's .github/workflows/sonar.yml calls this.
+#
+# Secrets, in each repository: SONAR_HOST_URL (SonarQube's public address) and SONAR_TOKEN (an analysis token).
+name: SonarQube
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: The app's short name, as in Luna_<App> (sentia, visia, ...)
+        required: true
+        type: string
+    secrets:
+      SONAR_HOST_URL:
+        required: true
+      SONAR_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    runs-on: ubuntu-latest
+    env:
+      APP: ${{ inputs.app }}
+    steps:
+      - name: Name the folders
+        id: names
+        run: echo "folder=Luna_${APP^}" >> "$GITHUB_OUTPUT"
+
+      # The images some apps test in (Visia's, Vibia's, Lexia's) hold models and CUDA.
+      - name: Free disk space for the app's images
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+
+      # The whole history and tags: SonarQube tells new code from old by it, and the version is the latest tag.
+      - name: Check out the app
+        uses: actions/checkout@v4
+        with:
+          path: apps/${{ steps.names.outputs.folder }}
+          fetch-depth: 0
+
+      - name: Check out Luna Sentia's SonarQube scripts
+        if: inputs.app != 'sentia'
+        uses: actions/checkout@v4
+        with:
+          repository: pranjallk1995/Luna_Sentia
+          path: apps/Luna_Sentia
+          sparse-checkout: sonar
+
+      # A service whose coverage cannot be measured is left out; the analysis still runs on the rest.
+      - name: Run the tests under coverage
+        continue-on-error: true
+        run: bash apps/Luna_Sentia/sonar/coverage.sh "$PWD/apps" "$APP"
+
+      - name: Analyse
+        env:
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          FOLDER: ${{ steps.names.outputs.folder }}
+        run: |
+          # What is code and what is a test: read from scan.sh, so CI and the nightly scan never differ.
+          eval "$(grep -E '^(EXCLUDED|TESTS)=' apps/Luna_Sentia/sonar/scan.sh)"
+          reports_dir="$PWD/apps/Luna_Sentia/sonar/reports/$APP"
+          version="$(git -C "apps/$FOLDER" describe --tags --abbrev=0 2>/dev/null || echo unreleased)"
+          coverage=()
+          reports="$(cd "$reports_dir" 2>/dev/null && ls coverage-*.xml 2>/dev/null | sed 's#^#/reports/#' | paste -sd, -)"
+          [[ -n $reports ]] && coverage=("-Dsonar.python.coverage.reportPaths=$reports")
+          echo "Luna ${APP^} $version; coverage reports: ${reports:-none}"
+          mkdir -p "$reports_dir"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e SONAR_HOST_URL -e SONAR_TOKEN \
+            -v "$PWD/apps/$FOLDER:/usr/src" -v "$reports_dir:/reports:ro" sonarsource/sonar-scanner-cli \
+            -Dsonar.projectKey="luna-$APP" \
+            -Dsonar.projectName="Luna ${APP^}" \
+            -Dsonar.projectVersion="$version" \
+            -Dsonar.sources=. \
+            -Dsonar.exclusions="$EXCLUDED,$TESTS" \
+            -Dsonar.tests=. \
+            -Dsonar.test.inclusions="$TESTS" \
+            -Dsonar.test.exclusions="$EXCLUDED" \
+            -Dsonar.python.version=3.12 \
+            -Dsonar.qualitygate.wait=false \
+            "${coverage[@]}"
