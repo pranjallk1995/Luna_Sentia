@@ -134,10 +134,13 @@ class OllamaProxy:
                 self.residency.touched()
             if response is not None:
                 await response.aclose()
-            if call is not None:
-                tail = bytes(relayed.tail)
-                self.live.finish(call, relayed.status, relayed.outcome, relayed.first, relayed.size, relayed.error,
-                                 timings(tail) if relayed.outcome == "ok" else None)
+            self.record(call, relayed)
+
+    def record(self, call, relayed: Relayed) -> None:
+        if call is None:
+            return
+        found = timings(bytes(relayed.tail)) if relayed.outcome == "ok" else None
+        self.live.finish(call, relayed.status, relayed.outcome, relayed.first, relayed.size, relayed.error, found)
 
     async def stream(self, response: httpx.Response, send, hung_up: asyncio.Event, relayed: Relayed) -> None:
         """Pass Ollama's reply on as it comes, keeping its last bytes for the timings it ends with."""
