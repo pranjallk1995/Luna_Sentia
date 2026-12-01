@@ -9,7 +9,8 @@
 # An app with a docker-stack.yaml runs on Docker Swarm instead of Compose: start sets up a swarm on this machine
 # (listening on 127.0.0.1 only) and deploys the stack, whose page has a master and a backup copy behind Sentia's
 # proxy, so updating the app never takes its page down. The first start with Swarm moves luna_sentia_network to
-# an overlay network, which stops every stack once.
+# an overlay network, which stops every stack once. --watch watches a stack app too: after a change it rebuilds the
+# app's images (:dev) and replaces its services the same way, so the page stays up while you code.
 #
 # start pulls each app's published images from GitHub Container Registry (ghcr.io)
 # and recreates containers whose image changed, so it also updates; --build builds
@@ -353,14 +354,90 @@ watch_apps() {
     trap stop_watchers INT TERM
     for app in "${APPS[@]}"; do
         if is_stack "$app"; then
-            log "Luna ${app^} runs on Swarm, so it is not watched: ./luna.sh start --build $app updates it, without downtime"
-            continue
+            (watch_stack "$app" 2>&1 | stamp_lines "$app") &
+        else
+            (compose "$(app_dir "$app")" watch --no-up --quiet 2>&1 | stamp_lines "$app") &
         fi
-        (compose "$(app_dir "$app")" watch --no-up --quiet 2>&1 | stamp_lines "$app") &
         WATCHERS+=($!)
     done
     log "Watching ${APPS[*]} for source changes. Press Ctrl+C to stop watching."
     wait
+}
+
+# The folders an app's images are built from: each build context in its docker-compose.yaml.
+build_contexts() {
+    compose "$1" config --format json 2>/dev/null | python3 -c '
+import json, sys
+print("\n".join(sorted({(s.get("build") or {}).get("context") for s in json.load(sys.stdin)["services"].values()} - {None})))'
+}
+
+# How many source files there are and when the newest changed: different after any save, new file or deletion.
+# What builds and installs create (node_modules, dist, caches) does not count.
+source_stamp() {
+    find "$@" \( -name node_modules -o -name dist -o -name __pycache__ -o -name .pytest_cache -o -name .git \) -prune \
+        -o -type f ! -name '*.pyc' -printf '%T@\n' 2>/dev/null | sort -n | awk '{ n++; last = $1 } END { print n, last }'
+}
+
+# Does a stack app run older code than its folder holds: uncommitted changes in what it builds from, a release
+# image built from an earlier commit of it (CI labels each image with its commit), or a local build (no label)?
+behind_source() {
+    local dir="$1" app="$2" image rev
+    shift 2
+    [[ -n $(git -C "$dir" status --porcelain -- "$@" 2>/dev/null) ]] && return 0
+    while read -r image; do
+        rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" 2>/dev/null)"
+        [[ -n $rev ]] || return 0
+        git -C "$dir" diff --quiet "$rev" HEAD -- "$@" 2>/dev/null || return 0
+    done < <(docker service ls --filter "label=com.docker.stack.namespace=luna_$app" --format '{{.Image}}' | sort -u)
+    return 1
+}
+
+# Build a stack app's images from its folder (:dev) and replace its services with them, the backup page serving
+# while the master is replaced. A failed build or update leaves what runs alone.
+rebuild_stack() {
+    local dir="$1" app="$2" build_log="$3"
+    if ! compose "$dir" build >"$build_log" 2>&1; then
+        echo "the build failed, so what runs stays; its last lines:"
+        tail -n 15 "$build_log"
+        return 1
+    fi
+    echo "built: replacing it (the backup page serves meanwhile)"
+    if deploy_stack "$dir" "$app"; then
+        remove_old_images "$dir" >/dev/null 2>&1 || true
+        echo "updated: running your code"
+    else
+        echo "the update did not become healthy and was rolled back; see 'docker service logs luna_${app}_mcp'"
+        return 1
+    fi
+}
+
+# Compose Watch cannot reach Swarm services, so an app on Swarm is watched here instead. It first catches up with
+# your code if what runs is older (see behind_source), then rebuilds it once its sources have been quiet for 2
+# seconds after each change.
+watch_stack() {
+    local app="$1" dir last now settled build_log contexts=()
+    dir="$(app_dir "$app")"
+    mapfile -t contexts < <(build_contexts "$dir")
+    ((${#contexts[@]})) || { echo "nothing to build in $dir, so nothing to watch"; return 0; }
+    export LUNA_IMAGE_TAG=dev
+    IMAGES=build
+    LUNA_TIMESTAMPS=
+    build_log="$(mktemp)"
+    echo "watching ${contexts[*]#"$dir"/} on Swarm: a change rebuilds it and replaces it without downtime"
+    last="$(source_stamp "${contexts[@]}")"
+    if behind_source "$dir" "$app" "${contexts[@]}"; then
+        echo "what runs is older than your code here: building it now"
+        rebuild_stack "$dir" "$app" "$build_log" || true
+    fi
+    while sleep 2; do
+        now="$(source_stamp "${contexts[@]}")"
+        [[ $now == "$last" ]] && continue
+        # Wait for the saves to stop, so one edit across several files is one update.
+        while sleep 2; settled="$(source_stamp "${contexts[@]}")"; [[ $settled != "$now" ]]; do now="$settled"; done
+        last="$now"
+        echo "changed: building its images"
+        rebuild_stack "$dir" "$app" "$build_log" || true
+    done
 }
 
 stop_watchers() {
