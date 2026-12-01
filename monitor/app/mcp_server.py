@@ -34,6 +34,7 @@ from app.live import LiveState
 from app.storage import Storage
 from app.store import MAX_HISTORY_SECONDS, MonitorStore
 
+PNG = "image/png"
 TOKEN_RECHECK_SECONDS = 30
 TOKEN_CACHE_ENTRIES = 64
 # The live window the status averages over.
@@ -269,11 +270,11 @@ def icon_name(size: int) -> str:
 def server_icons(public_url: str) -> list[Icon]:
     """The icons in the server's info: by URL when it has a public address, then inline."""
     public_url = public_url.rstrip("/")
-    icons = [Icon(src=f"{public_url}/icons/{icon_name(size)}", mimeType="image/png", sizes=[f"{size}x{size}"])
+    icons = [Icon(src=f"{public_url}/icons/{icon_name(size)}", mimeType=PNG, sizes=[f"{size}x{size}"])
              for size in ICON_SIZES if public_url]
     for size in INLINE_ICON_SIZES:
         data = base64.b64encode((ASSETS / icon_name(size)).read_bytes()).decode("ascii")
-        icons.append(Icon(src=f"data:image/png;base64,{data}", mimeType="image/png", sizes=[f"{size}x{size}"]))
+        icons.append(Icon(src=f"data:image/png;base64,{data}", mimeType=PNG, sizes=[f"{size}x{size}"]))
     return icons
 
 
@@ -301,7 +302,7 @@ def create_mcp(config: MonitorConfig, live: LiveState, store: MonitorStore | Non
         name = request.path_params["name"]
         if name not in {icon_name(size) for size in ICON_SIZES}:
             return Response("Not found", 404)
-        return FileResponse(ASSETS / name, media_type="image/png", headers=ICON_HEADERS)
+        return FileResponse(ASSETS / name, media_type=PNG, headers=ICON_HEADERS)
     tools = MonitorTools(config, live, store, residency, storage)
 
     @mcp.tool()

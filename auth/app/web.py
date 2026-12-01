@@ -29,6 +29,9 @@ from app.pages import form_fields, page
 from app.pins import pin_routes
 from app.store import OWNER_ID, SessionStore
 
+NOT_SIGNED_IN = "Not signed in"
+SIGN_IN_TITLE = "Luna sign-in"
+
 
 def create_app(
     config: AuthConfig,
@@ -60,10 +63,10 @@ def create_app(
     async def home(request: Request) -> Response:
         user = current(request)
         if user is None:
-            return page("Luna sign-in", "You are signed out of every Luna app.")
+            return page(SIGN_IN_TITLE, "You are signed out of every Luna app.")
         admin = " <a style='color:#a5b4fc' href='/admin'>Manage users</a>" if user["user_id"] == OWNER_ID else ""
         return page(
-            "Luna sign-in",
+            SIGN_IN_TITLE,
             f"Signed in to every Luna app as <b>{html.escape(user['email'])}</b>. "
             f"<a style='color:#a5b4fc' href='/logout'>Sign out everywhere</a>"
             f" <a style='color:#a5b4fc' href='/pin'>Hidden-items PIN</a>{admin}",
@@ -82,7 +85,7 @@ def create_app(
             response = RedirectResponse(google.authorization_url(state), 303)
         elif local(request):
             response = page(
-                "Luna sign-in",
+                SIGN_IN_TITLE,
                 "Google sign-in is not set up, so on this machine you sign in as the owner."
                 "<form method='post' action='/login/owner' style='margin-top:1.2rem'>"
                 f"<input type='hidden' name='state' value='{html.escape(state)}'>"
@@ -135,24 +138,24 @@ def create_app(
             return not_set_up()
         state = signed_state((await form_fields(request)).get("state", ""), request)
         if state is None:
-            return page("Not signed in", "This sign-in expired or started in another browser. Start again from the app.", 400)
+            return page(NOT_SIGNED_IN, "This sign-in expired or started in another browser. Start again from the app.", 400)
         return signed_in(request, state, config.owner_email, "Owner", None)
 
     async def callback(request: Request) -> Response:
         if request.query_params.get("error"):
-            return page("Not signed in", html.escape(request.query_params["error"]), 400)
+            return page(NOT_SIGNED_IN, html.escape(request.query_params["error"]), 400)
         if not config.google_configured:
             return not_set_up()
         try:
             state = signer.loads(request.query_params.get("state", ""), max_age=AuthConfig.STATE_MAX_AGE_SECONDS)
         except BadSignature:
-            return page("Not signed in", "This sign-in link expired. Start again from the app.", 400)
+            return page(NOT_SIGNED_IN, "This sign-in link expired. Start again from the app.", 400)
         if not secrets.compare_digest(str(state.get("nonce")), request.cookies.get(AuthConfig.STATE_COOKIE, "")):
-            return page("Not signed in", "This sign-in did not start in this browser. Start again from the app.", 400)
+            return page(NOT_SIGNED_IN, "This sign-in did not start in this browser. Start again from the app.", 400)
         try:
             profile = google.user(request.query_params.get("code", ""))
         except Exception:  # noqa: BLE001 - shown to the person signing in
-            return page("Not signed in", "Google did not confirm the sign-in. Start again from the app.", 502)
+            return page(NOT_SIGNED_IN, "Google did not confirm the sign-in. Start again from the app.", 502)
         email = str(profile.get("email", "")).strip().casefold()
         if not (email and profile.get("email_verified") is True and store.active_user(email)):
             return page("Not authorized", f"{html.escape(email or 'This account')} may not use the Luna apps.", 403)

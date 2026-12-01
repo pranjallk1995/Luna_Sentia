@@ -179,7 +179,7 @@ def error(code: str, status: int = 400) -> JSONResponse:
 def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) -> list[Route]:
     consent_signer = URLSafeTimedSerializer(config.secret, salt="luna-oauth-consent")
 
-    def metadata_document(request: Request) -> Response:
+    def metadata_document() -> Response:
         base = config.public_url
         return JSONResponse(
             {
@@ -195,7 +195,7 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
         )
 
     async def metadata(request: Request) -> Response:
-        return metadata_document(request)
+        return metadata_document()
 
     async def register(request: Request) -> Response:
         try:

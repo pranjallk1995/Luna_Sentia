@@ -79,7 +79,7 @@ class Pictures:
         self.is_ready = is_ready
         self.preparing = False
         self.problem = ""
-        self.pictures: dict[str, Picture] = {}
+        self.by_id: dict[str, Picture] = {}
         self.queue: asyncio.Queue[Picture] = asyncio.Queue()
         self.running: Picture | None = None
         # Pictures cut short by a restart are no one's now.
@@ -119,7 +119,7 @@ class Pictures:
     def status(self) -> dict:
         return {"ready": self.is_ready(), "preparing": self.preparing, "problem": self.problem, "busy": self.busy(),
                 "running": self.running.public() if self.running else None,
-                "pending": [p.id for p in self.pictures.values() if p.status == "queued"],
+                "pending": [p.id for p in self.by_id.values() if p.status == "queued"],
                 "files": weights.files()}
 
     async def empty_ollama(self) -> None:
@@ -152,7 +152,7 @@ class Pictures:
     def add(self, prompt: str, references: list[bytes], resolution: int, seed: int | None) -> Picture:
         picture = Picture(uuid.uuid4().hex, prompt, references, resolution,
                           seed if seed is not None else random.randrange(2**32))
-        self.pictures[picture.id] = picture
+        self.by_id[picture.id] = picture
         self.queue.put_nowait(picture)
         return picture
 
@@ -211,7 +211,7 @@ class Pictures:
                 picture.process.terminate()
 
     def forget(self, picture: Picture) -> None:
-        self.pictures.pop(picture.id, None)
+        self.by_id.pop(picture.id, None)
         for path in sorted(self.folder(picture).glob("*")):
             path.unlink(missing_ok=True)
         if self.folder(picture).exists():
@@ -220,7 +220,7 @@ class Pictures:
     async def sweep(self) -> None:
         while True:
             await asyncio.sleep(300)
-            for picture in list(self.pictures.values()):
+            for picture in self.by_id.copy().values():
                 if picture.finished and time.time() - picture.finished > KEEP_SECONDS:
                     self.forget(picture)
 
@@ -238,7 +238,7 @@ def create_app(pictures: Pictures | None = None) -> Starlette:
             task.cancel()
 
     def found(request: Request) -> Picture | None:
-        return pictures.pictures.get(request.path_params["id"])
+        return pictures.by_id.get(request.path_params["id"])
 
     async def health(request: Request) -> Response:
         return JSONResponse({"ok": True, "ready": pictures.is_ready(), "preparing": pictures.preparing})

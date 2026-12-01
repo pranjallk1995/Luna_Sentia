@@ -26,6 +26,8 @@ from app.config import MonitorConfig
 from app.live import LiveState
 from app.residency import Residency
 
+RESPONSE_BODY = "http.response.body"
+
 logger = logging.getLogger(__name__)
 HOP_BY_HOP = frozenset({b"connection", b"keep-alive", b"transfer-encoding", b"te", b"trailer", b"upgrade", b"host", b"content-length"})
 NAME_SECONDS = 600.0
@@ -121,9 +123,9 @@ class OllamaProxy:
                 size += len(chunk)
                 tail += chunk
                 del tail[: -MonitorConfig.REPLY_TAIL_BYTES]
-                await send({"type": "http.response.body", "body": chunk, "more_body": True})
+                await send({"type": RESPONSE_BODY, "body": chunk, "more_body": True})
             if outcome == "ok":
-                await send({"type": "http.response.body", "body": b"", "more_body": False})
+                await send({"type": RESPONSE_BODY, "body": b"", "more_body": False})
                 if status >= 400:
                     outcome, error = "failed", bytes(tail[-500:]).decode(errors="replace")
         except httpx.HTTPError as problem:
@@ -162,4 +164,4 @@ class OllamaProxy:
         body = json.dumps({"error": message}).encode()
         await send({"type": "http.response.start", "status": 502,
                     "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
-        await send({"type": "http.response.body", "body": body, "more_body": False})
+        await send({"type": RESPONSE_BODY, "body": body, "more_body": False})

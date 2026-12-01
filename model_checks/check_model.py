@@ -125,8 +125,12 @@ else:
     report("fits the GPU", False, "not loaded after the calls")
 if args.resident:
     still = args.resident in loaded()
-    detail = "still loaded" if still else ("pushed out; it reloads on Socia's next message" if resident_before
-                                           else "was not loaded before the check")
+    if still:
+        detail = "still loaded"
+    elif resident_before:
+        detail = "pushed out; it reloads on Socia's next message"
+    else:
+        detail = "was not loaded before the check"
     # Informational: on a 12 GB GPU a vision model and the resident one do not both fit,
     # so the resident model is expected to leave during a batch and return afterwards.
     print(f"INFO  resident {args.resident}: {detail}")

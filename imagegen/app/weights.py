@@ -18,6 +18,9 @@ import shutil
 import time
 from pathlib import Path
 
+TEXT_ENCODER_NAME = "text encoder"
+DIFFUSION_MODEL = "diffusion model"
+CONFIG_FILE = "config.json"
 ROOT = Path(os.getenv("IMAGEGEN_DATA", "/data"))
 REPOSITORY = "Qwen/Qwen-Image-2.1-Turbo"
 # The revision the quantizing and the passes were tested with.
@@ -31,12 +34,12 @@ CONFIGS = ["model_index.json", "LICENSE", "processor/*", "scheduler/*", "vae/*",
 
 def ready() -> bool:
     return (PIPELINE / "model_index.json").exists() and (PIPELINE / "vae").exists() \
-        and (TEXT_ENCODER / "config.json").exists() and (TRANSFORMER / "config.json").exists()
+        and (TEXT_ENCODER / CONFIG_FILE).exists() and (TRANSFORMER / CONFIG_FILE).exists()
 
 
 def files() -> list[dict]:
     """What is on disk, for the monitor's list of models."""
-    parts = [("text encoder", "Qwen3-VL 8B, NF4", TEXT_ENCODER), ("diffusion model", "Qwen-Image 2.1 Turbo, int8", TRANSFORMER),
+    parts = [(TEXT_ENCODER_NAME, "Qwen3-VL 8B, NF4", TEXT_ENCODER), (DIFFUSION_MODEL, "Qwen-Image 2.1 Turbo, int8", TRANSFORMER),
              ("VAE", "Qwen-Image 2.1 VAE", PIPELINE / "vae")]
     return [{"kind": kind, "name": name, "size_mb": size(path) / 2**20 or None} for kind, name, path in parts if path.exists()]
 
@@ -68,16 +71,16 @@ def prepare_text_encoder() -> None:
     from transformers import BitsAndBytesConfig, Qwen3VLForConditionalGeneration
 
     start = time.time()
-    say(part="text encoder", doing="downloading 17 GB")
+    say(part=TEXT_ENCODER_NAME, doing="downloading 17 GB")
     download(CONFIGS + ["text_encoder/*"])
-    say(part="text encoder", doing="quantizing to 4-bit")
+    say(part=TEXT_ENCODER_NAME, doing="quantizing to 4-bit")
     config = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16,
                                 bnb_4bit_use_double_quant=True)
     model = Qwen3VLForConditionalGeneration.from_pretrained(PIPELINE / "text_encoder", quantization_config=config,
                                                             dtype=torch.bfloat16, device_map="cuda")
     save(model, TEXT_ENCODER)
     (PIPELINE / "text_encoder" / "model.safetensors").unlink(missing_ok=True)
-    say(part="text encoder", done_seconds=round(time.time() - start))
+    say(part=TEXT_ENCODER_NAME, done_seconds=round(time.time() - start))
 
 
 def prepare_transformer() -> None:
@@ -86,9 +89,9 @@ def prepare_transformer() -> None:
     from torchao.quantization import Int8WeightOnlyConfig
 
     start = time.time()
-    say(part="diffusion model", doing="downloading 14 GB")
+    say(part=DIFFUSION_MODEL, doing="downloading 14 GB")
     download(CONFIGS + ["transformer/*"])
-    say(part="diffusion model", doing="quantizing to int8")
+    say(part=DIFFUSION_MODEL, doing="quantizing to int8")
     # On the CPU: in bf16 it is more than the GPU holds.
     model = QwenImage21Transformer2DModel.from_pretrained(PIPELINE / "transformer", dtype=torch.bfloat16,
                                                           quantization_config=TorchAoConfig(Int8WeightOnlyConfig()))
@@ -96,13 +99,13 @@ def prepare_transformer() -> None:
     save(model, TRANSFORMER, safe_serialization=False)
     for shard in (PIPELINE / "transformer").glob("diffusion_pytorch_model*"):
         shard.unlink()
-    say(part="diffusion model", done_seconds=round(time.time() - start))
+    say(part=DIFFUSION_MODEL, done_seconds=round(time.time() - start))
 
 
 def prepare() -> None:
-    if not (TEXT_ENCODER / "config.json").exists():
+    if not (TEXT_ENCODER / CONFIG_FILE).exists():
         prepare_text_encoder()
-    if not (TRANSFORMER / "config.json").exists():
+    if not (TRANSFORMER / CONFIG_FILE).exists():
         prepare_transformer()
     if not ready():
         download(CONFIGS)

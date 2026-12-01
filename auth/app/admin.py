@@ -19,8 +19,11 @@ from app.oauth import OAuthStore
 from app.pages import form_fields, page
 from app.store import OWNER_ID, SessionStore, token_hash
 
+ADMIN_PATH = "/admin"
+NOT_ALLOWED = "Not allowed"
+
 logger = logging.getLogger(__name__)
-EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+EMAIL = re.compile(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+")
 
 
 async def remove_from_apps(
@@ -72,7 +75,7 @@ def admin_routes(
         if token is None:
             if not request.cookies.get(config.cookie_name):
                 return RedirectResponse(f"/login?next={config.public_url}/admin", 303)
-            return page("Not allowed", "Only the owner manages Luna's users.", 403)
+            return page(NOT_ALLOWED, "Only the owner manages Luna's users.", 403)
         signed = signer.dumps({"session": token_hash(token)})
         rows = []
         for user in sessions.users():
@@ -126,12 +129,12 @@ def admin_routes(
         async def endpoint(request: Request) -> Response:
             fields = await form_fields(request)
             if not valid_form(request, fields):
-                return page("Not allowed", EXPIRED, 403)
+                return page(NOT_ALLOWED, EXPIRED, 403)
             try:
                 apply(fields)
             except ValueError as problem:
                 return page("Not changed", html.escape(str(problem)), 400)
-            return RedirectResponse("/admin", 303)
+            return RedirectResponse(ADMIN_PATH, 303)
 
         return endpoint
 
@@ -139,7 +142,7 @@ def admin_routes(
         """Ask once to confirm, then shut the person out and remove their data from every app."""
         fields = await form_fields(request)
         if not valid_form(request, fields):
-            return page("Not allowed", EXPIRED, 403)
+            return page(NOT_ALLOWED, EXPIRED, 403)
         user_id = fields.get("user_id", "")
         target = sessions.user(user_id)
         if target is None or user_id == OWNER_ID:
@@ -166,7 +169,7 @@ def admin_routes(
                 # Not a 5xx: Cloudflare would show its own error page instead of this one.
                 409,
             )
-        return RedirectResponse("/admin", 303)
+        return RedirectResponse(ADMIN_PATH, 303)
 
     def show_or_hide(fields: dict[str, str]) -> None:
         if fields.get("app") not in AuthConfig.APPS:
@@ -187,7 +190,7 @@ def admin_routes(
         sessions.set_active(fields.get("user_id", ""), True)
 
     return [
-        Route("/admin", overview),
+        Route(ADMIN_PATH, overview),
         Route("/admin/add", change(add), methods=["POST"]),
         Route("/admin/disable", change(disable), methods=["POST"]),
         Route("/admin/enable", change(enable), methods=["POST"]),
