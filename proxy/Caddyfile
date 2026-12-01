@@ -43,3 +43,34 @@
 		import backend
 	}
 }
+
+# Luna Fiora
+:18500 {
+	reverse_proxy luna-fiora-ui:8501 luna-fiora-ui-backup:8501 {
+		import page
+	}
+}
+:18000 {
+	reverse_proxy luna-fiora-mcp:8000 {
+		import backend
+	}
+}
+
+# Luna Vita
+:18506 {
+	reverse_proxy luna-vita-ui:8501 luna-vita-ui-backup:8501 {
+		import page
+	}
+}
+:18006 {
+	reverse_proxy luna-vita-mcp:8000 {
+		import backend
+	}
+}
+
+# Luna Unia
+:42069 {
+	reverse_proxy luna-unia-ui:8501 luna-unia-ui-backup:8501 {
+		import page
+	}
+}
