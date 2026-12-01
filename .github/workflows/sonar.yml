@@ -71,18 +71,26 @@ jobs:
           [[ -n $reports ]] && coverage=("-Dsonar.python.coverage.reportPaths=$reports")
           echo "Luna ${APP^} $version; coverage reports: ${reports:-none}"
           mkdir -p "$reports_dir"
-          # As the runner's user, so the scanner's cache goes where that user can write.
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e SONAR_USER_HOME=/tmp/.sonar -e SONAR_HOST_URL -e SONAR_TOKEN \
-            -v "$PWD/apps/$FOLDER:/usr/src" -v "$reports_dir:/reports:ro" sonarsource/sonar-scanner-cli \
-            -Dsonar.projectKey="luna-$APP" \
-            -Dsonar.projectName="Luna ${APP^}" \
-            -Dsonar.projectVersion="$version" \
-            -Dsonar.working.directory=/tmp/scannerwork \
-            -Dsonar.sources=. \
-            -Dsonar.exclusions="$EXCLUDED,$TESTS" \
-            -Dsonar.tests=. \
-            -Dsonar.test.inclusions="$TESTS" \
-            -Dsonar.test.exclusions="$EXCLUDED" \
-            -Dsonar.python.version=3.12 \
-            -Dsonar.qualitygate.wait=false \
-            "${coverage[@]}"
+          # As the runner's user, so the scanner's cache goes where that user can write. SonarQube is reached
+          # through the tunnel; when several apps send at once it can time out, so a failed send is tried again.
+          scan() {
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e SONAR_USER_HOME=/tmp/.sonar -e SONAR_HOST_URL -e SONAR_TOKEN \
+              -v "$PWD/apps/$FOLDER:/usr/src" -v "$reports_dir:/reports:ro" sonarsource/sonar-scanner-cli \
+              -Dsonar.projectKey="luna-$APP" \
+              -Dsonar.projectName="Luna ${APP^}" \
+              -Dsonar.projectVersion="$version" \
+              -Dsonar.working.directory=/tmp/scannerwork \
+              -Dsonar.sources=. \
+              -Dsonar.exclusions="$EXCLUDED,$TESTS" \
+              -Dsonar.tests=. \
+              -Dsonar.test.inclusions="$TESTS" \
+              -Dsonar.test.exclusions="$EXCLUDED" \
+              -Dsonar.python.version=3.12 \
+              -Dsonar.qualitygate.wait=false \
+              "${coverage[@]}"
+          }
+          for attempt in 1 2 3; do
+            scan && exit 0
+            [[ $attempt -lt 3 ]] && { echo "The analysis did not reach SonarQube; trying again in 30 s"; sleep 30; }
+          done
+          exit 1
