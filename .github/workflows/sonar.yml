@@ -51,6 +51,22 @@ jobs:
           path: apps/Luna_Sentia
           sparse-checkout: sonar
 
+      # The tests run in the images docker-compose.yaml names. A release commit names its version before the
+      # Images workflow has published it, so wait for those images (up to 20 minutes) rather than skip them.
+      - name: Wait for the app's images
+        env:
+          FOLDER: ${{ steps.names.outputs.folder }}
+        run: |
+          images="$(docker compose --project-directory "apps/$FOLDER" -f "apps/$FOLDER/docker-compose.yaml" config --images 2>/dev/null | sort -u)"
+          for image in $images; do
+            for attempt in $(seq 1 40); do
+              docker manifest inspect "$image" >/dev/null 2>&1 && { echo "$image: published"; break; }
+              [[ $attempt -eq 40 ]] && { echo "$image: still not published; its tests are skipped"; break; }
+              [[ $attempt -eq 1 ]] && echo "$image: waiting for the Images workflow to publish it"
+              sleep 30
+            done
+          done
+
       # A service whose coverage cannot be measured is left out; the analysis still runs on the rest.
       - name: Run the tests under coverage
         continue-on-error: true
