@@ -73,18 +73,22 @@ PY
 # Code outside the app's services whose tests sit beside it (Lumia's Windows bridge, bridge/test_*.py), measured
 # with plain Python: those tests need nothing from the services' images.
 measure_folders() {
-    local app="$1" dir="$2" out="$3" folder name
+    local app="$1" dir="$2" out="$3" folder name start
     for folder in "$dir"/*/; do
         folder="${folder%/}"
         name="${folder##*/}"
-        ls "$folder"/test_*.py >/dev/null 2>&1 || continue
+        # Tests beside the code (Lumia's bridge) or in a tests folder (Vibia's host helper).
+        if ls "$folder"/test_*.py >/dev/null 2>&1; then start=.
+        elif ls "$folder"/tests/test_*.py >/dev/null 2>&1; then start=tests
+        else continue
+        fi
         [[ -f $folder/Dockerfile ]] && continue
         log "Luna ${app^} $name: running its tests under coverage"
-        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e START="$start" \
             -v "$folder:/src:ro" -v "$out:/out" -w /src --entrypoint sh python:3.12-slim -c '
                 pip install --quiet --disable-pip-version-check --target /tmp/cov coverage >/dev/null 2>&1 || exit 3
                 export PYTHONPATH=/tmp/cov
-                python -m coverage run --data-file=/tmp/.coverage --source=. --omit="test_*" -m unittest discover -s . -p "test_*.py" >/tmp/tests.log 2>&1
+                python -m coverage run --data-file=/tmp/.coverage --source=. --omit="test_*,tests/*" -m unittest discover -s "$START" -p "test_*.py" >/tmp/tests.log 2>&1
                 status=$?
                 python -m coverage xml --data-file=/tmp/.coverage -o /tmp/coverage.xml >/dev/null 2>&1 || exit 4
                 cp /tmp/coverage.xml "/out/coverage-'"$name"'.xml"
