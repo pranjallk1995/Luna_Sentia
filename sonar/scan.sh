@@ -24,7 +24,9 @@ EXCLUDED='**/node_modules/**,**/dist/**,**/docs/**,**/notebooks/**,**/results/**
 TESTS='**/tests/**,**/test_*.py,**/*.test.ts,**/*.test.tsx'
 # Left out of coverage: React components and plain page scripts, checked by building and by looking at the page
 # rather than by unit tests. Their code is still analysed for bugs and smells.
-COVERAGE_EXCLUDED='**/*.tsx,**/static/**/*.js'
+# Also left out: scripts run by hand to evaluate models, and Sentia's common/ (the master copy of the modules every
+# app shares, tested inside each app that uses them).
+COVERAGE_EXCLUDED='**/*.tsx,**/static/**/*.js,**/model_checks/**,**/model_evaluations/**,common/**'
 
 log() { printf '%(%F %T)T [sonar] %s\n' -1 "$*"; }
 

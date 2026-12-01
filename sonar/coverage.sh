@@ -67,6 +67,38 @@ open(path, "w").write(text)
 PY
     done < <(services_of "$dir")
     measure_web "$app" "$dir" "$out"
+    measure_folders "$app" "$dir" "$out"
+}
+
+# Code outside the app's services whose tests sit beside it (Lumia's Windows bridge, bridge/test_*.py), measured
+# with plain Python: those tests need nothing from the services' images.
+measure_folders() {
+    local app="$1" dir="$2" out="$3" folder name
+    for folder in "$dir"/*/; do
+        folder="${folder%/}"
+        name="${folder##*/}"
+        ls "$folder"/test_*.py >/dev/null 2>&1 || continue
+        [[ -f $folder/Dockerfile ]] && continue
+        log "Luna ${app^} $name: running its tests under coverage"
+        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$folder:/src:ro" -v "$out:/out" -w /src --entrypoint sh python:3.12-slim -c '
+                pip install --quiet --disable-pip-version-check --target /tmp/cov coverage >/dev/null 2>&1 || exit 3
+                export PYTHONPATH=/tmp/cov
+                python -m coverage run --data-file=/tmp/.coverage --source=. --omit="test_*" -m unittest discover -s . -p "test_*.py" >/tmp/tests.log 2>&1
+                status=$?
+                python -m coverage xml --data-file=/tmp/.coverage -o /tmp/coverage.xml >/dev/null 2>&1 || exit 4
+                cp /tmp/coverage.xml "/out/coverage-'"$name"'.xml"
+                [ $status -eq 0 ] || { echo "(some tests failed; coverage is still reported)"; tail -n 3 /tmp/tests.log; }' \
+            || { log "Luna ${app^} $name: could not measure coverage"; continue; }
+        python3 - "$out/coverage-$name.xml" "$name" <<'PY'
+import re, sys
+path, prefix = sys.argv[1], sys.argv[2].rstrip("/") + "/"
+text = open(path).read()
+text = re.sub(r"<source>.*?</source>", "<source>.</source>", text)
+text = re.sub(r'filename="', 'filename="' + prefix, text)
+open(path, "w").write(text)
+PY
+    done
 }
 
 # An app's React frontend (ui/web) under its vitest tests, as lcov for SonarQube. Only its TypeScript modules
