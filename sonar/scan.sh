@@ -8,8 +8,8 @@
 # holds Luna_Sentia and the Luna_<App> folders is mounted read-only at /repos; each scan works in /tmp.
 # Git stays on, so files git ignores (notebooks, results, .env) are never read, and new code is told from old.
 #
-# Signing in: SonarQube starts with admin/admin. The first scan changes that to SONAR_ADMIN_PASSWORD, then each
-# scan makes a token for itself and revokes it when it is done, so no token is stored anywhere.
+# Signing in: SonarQube starts with admin/admin. A scan changes that, or the localhost default Luna-sentia-dev1, to
+# SONAR_ADMIN_PASSWORD, then makes a token for itself and revokes it when it is done, so no token is stored anywhere.
 # Coverage comes from sonar/coverage.sh (./luna.sh sonar runs it first): its reports for each app are mounted at
 # /reports/<app>/coverage-<service>.xml; the nightly scan sends the latest ones.
 set -euo pipefail
@@ -38,13 +38,21 @@ wait_until_up() {
     return 1
 }
 
-# The first time, admin/admin still works: replace it with SONAR_ADMIN_PASSWORD.
+valid() { curl -fs -u "admin:$1" "$HOST/api/authentication/validate" | grep -q '"valid":true'; }
+
+# SonarQube's admin password becomes SONAR_ADMIN_PASSWORD: from admin/admin the first time, or from the localhost
+# default once .env sets its own.
 sign_in() {
-    if curl -fs -u admin:admin "$HOST/api/authentication/validate" | grep -q '"valid":true'; then
-        log "Setting SonarQube's admin password (it was admin/admin)"
-        curl -fs -u admin:admin -X POST "$HOST/api/users/change_password" \
-            --data-urlencode login=admin --data-urlencode previousPassword=admin \
-            --data-urlencode "password=$PASSWORD" >/dev/null
+    local old
+    if ! valid "$PASSWORD"; then
+        for old in admin Luna-sentia-dev1; do
+            [[ $old != "$PASSWORD" ]] && valid "$old" || continue
+            log "Setting SonarQube's admin password to SONAR_ADMIN_PASSWORD (it was the default $old)"
+            curl -fs -u "admin:$old" -X POST "$HOST/api/users/change_password" \
+                --data-urlencode login=admin --data-urlencode "previousPassword=$old" \
+                --data-urlencode "password=$PASSWORD" >/dev/null
+            break
+        done
     fi
     if ! curl -fs -u "admin:$PASSWORD" "$HOST/api/authentication/validate" | grep -q '"valid":true'; then
         log "SonarQube refused admin with SONAR_ADMIN_PASSWORD (LUNASENTIA_SONAR_PASSWORD in Sentia's .env)"
@@ -122,7 +130,7 @@ scan() {
         log "Scanned all but: ${failed[*]}"
         return 1
     fi
-    log "Scanned ${apps[*]}: see $HOST/projects (http://localhost:19002 on this machine)"
+    log "Scanned ${apps[*]}: see $HOST/projects (http://localhost:19003 on this machine)"
 }
 
 nightly() {

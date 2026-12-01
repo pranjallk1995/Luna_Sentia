@@ -81,7 +81,7 @@ Every port is on `127.0.0.1`; a tunnel routes a public hostname to it.
 | UI | 18500 | 18501 | 18502 | 18503 | 18504 | 18505 | 18506 | 42069 |
 | MCP | 18000 | 18001 | 18002 | | 18004 | 18005 | 18006 | |
 
-Sentia: Adminer 19000, sign-on 19001, SonarQube 19002, model monitor 19003, its MCP server 18003. Apps on Docker Swarm (Lumia) are reached through Sentia's proxy on their usual ports. All of them are in
+Sentia: Adminer 19000, sign-on 19001, model monitor 19002, SonarQube 19003, its MCP server 18003. Apps on Docker Swarm (Lumia) are reached through Sentia's proxy on their usual ports. All of them are in
 [Ports](https://github.com/pranjallk1995/Luna_Sentia/wiki/Getting-Started#ports).
 
 ## Releases

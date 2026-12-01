@@ -402,7 +402,7 @@ sonar() {
     ((${#apps[@]})) || read -ra apps <<<"sentia $(discover_apps)"
     "$SENTIA_DIR/sonar/coverage.sh" "$ROOT" "${apps[@]}"
     compose "$SENTIA_DIR" up -d sonarqube
-    log "Scanning ${*:-every app} into SonarQube; see http://localhost:19002/projects"
+    log "Scanning ${*:-every app} into SonarQube; see http://localhost:19003/projects"
     compose "$SENTIA_DIR" run --rm --no-deps sonar-scanner "${@:-all}"
 }
 
