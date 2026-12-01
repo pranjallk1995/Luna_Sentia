@@ -33,35 +33,44 @@ NOT_SIGNED_IN = "Not signed in"
 SIGN_IN_TITLE = "Luna sign-in"
 
 
-def create_app(
-    config: AuthConfig,
-    store: SessionStore,
-    google: GoogleSignIn,
-    oauth: OAuthStore,
-    app_transport: httpx.AsyncBaseTransport | None = None,
-) -> Starlette:
-    signer = URLSafeTimedSerializer(config.secret, salt="luna-sso-state")
-    lifetime = timedelta(days=config.session_days)
+class SignOn:
+    """The single sign-on service: Google sign-in, the shared session cookie, and the session check apps make."""
 
-    def session_cookie(response: Response, token: str | None) -> None:
-        options: dict[str, Any] = {"path": "/", "httponly": True, "secure": config.secure_cookies, "samesite": "lax"}
-        if config.cookie_domain:
-            options["domain"] = config.cookie_domain
+    def __init__(
+        self,
+        config: AuthConfig,
+        store: SessionStore,
+        google: GoogleSignIn,
+        oauth: OAuthStore,
+        app_transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.config = config
+        self.store = store
+        self.google = google
+        self.oauth = oauth
+        self.app_transport = app_transport
+        self.signer = URLSafeTimedSerializer(self.config.secret, salt="luna-sso-state")
+        self.lifetime = timedelta(days=self.config.session_days)
+
+    def session_cookie(self, response: Response, token: str | None) -> None:
+        options: dict[str, Any] = {"path": "/", "httponly": True, "secure": self.config.secure_cookies, "samesite": "lax"}
+        if self.config.cookie_domain:
+            options["domain"] = self.config.cookie_domain
         if token is None:
-            response.delete_cookie(config.cookie_name, **options)
+            response.delete_cookie(self.config.cookie_name, **options)
         else:
-            response.set_cookie(config.cookie_name, token, max_age=int(lifetime.total_seconds()), **options)
+            response.set_cookie(self.config.cookie_name, token, max_age=int(self.lifetime.total_seconds()), **options)
 
-    def current(request: Request) -> dict[str, Any] | None:
-        token = request.cookies.get(config.cookie_name)
-        return store.get(token) if token else None
+    def current(self, request: Request) -> dict[str, Any] | None:
+        token = request.cookies.get(self.config.cookie_name)
+        return self.store.get(token) if token else None
 
-    def next_url(request: Request) -> str | None:
+    def next_url(self, request: Request) -> str | None:
         target = request.query_params.get("next", "")
-        return target if target and config.allows_next(target) else None
+        return target if target and self.config.allows_next(target) else None
 
-    async def home(request: Request) -> Response:
-        user = current(request)
+    async def home(self, request: Request) -> Response:
+        user = self.current(request)
         if user is None:
             return page(SIGN_IN_TITLE, "You are signed out of every Luna app.")
         admin = " <a style='color:#a5b4fc' href='/admin'>Manage users</a>" if user["user_id"] == OWNER_ID else ""
@@ -72,18 +81,18 @@ def create_app(
             f" <a style='color:#a5b4fc' href='/pin'>Hidden-items PIN</a>{admin}",
         )
 
-    async def login(request: Request) -> Response:
-        target = next_url(request)
+    async def login(self, request: Request) -> Response:
+        target = self.next_url(request)
         if request.query_params.get("next") and target is None:
             return page("Not a Luna app", "That return address is not a Luna app.", 400)
         # fresh=1 asks Google again even when signed in, to prove it is still this person.
-        if current(request) is not None and request.query_params.get("fresh") != "1":
+        if self.current(request) is not None and request.query_params.get("fresh") != "1":
             return RedirectResponse(target or "/", 303)
         nonce = secrets.token_urlsafe(16)
-        state = signer.dumps({"next": target, "nonce": nonce})
-        if config.google_configured:
-            response = RedirectResponse(google.authorization_url(state), 303)
-        elif local(request):
+        state = self.signer.dumps({"next": target, "nonce": nonce})
+        if self.config.google_configured:
+            response = RedirectResponse(self.google.authorization_url(state), 303)
+        elif self.local(request):
             response = page(
                 SIGN_IN_TITLE,
                 "Google sign-in is not set up, so on this machine you sign in as the owner."
@@ -96,107 +105,118 @@ def create_app(
                 "SENTIA_AUTH_OWNER_EMAIL in Luna_Sentia/.env.</p>",
             )
         else:
-            return not_set_up()
+            return self.not_set_up()
         response.set_cookie(
             AuthConfig.STATE_COOKIE, nonce, max_age=AuthConfig.STATE_MAX_AGE_SECONDS, path="/", httponly=True,
-            secure=config.secure_cookies, samesite="lax",
+            secure=self.config.secure_cookies, samesite="lax",
         )
         return response
 
-    def local(request: Request) -> bool:
+    def local(self, request: Request) -> bool:
         """The owner's one-click sign-in: no Google, and both Sentia and this request on localhost."""
-        return config.local_sign_in and (request.url.hostname or "").lower() in LOCAL_HOSTS
+        return self.config.local_sign_in and (request.url.hostname or "").lower() in LOCAL_HOSTS
 
-    def not_set_up() -> Response:
+    def not_set_up(self) -> Response:
         return page("Sign-in is not set up",
                     "Set SENTIA_AUTH_GOOGLE_CLIENT_ID, SENTIA_AUTH_GOOGLE_CLIENT_SECRET and SENTIA_AUTH_OWNER_EMAIL "
                     "in Luna_Sentia/.env. Without them, only this machine's localhost can sign in.", 503)
 
-    def signed_state(raw: str, request: Request) -> dict[str, Any] | None:
+    def signed_state(self, raw: str, request: Request) -> dict[str, Any] | None:
         """A sign-in's state, if it is fresh and started in this browser."""
         try:
-            state = signer.loads(raw, max_age=AuthConfig.STATE_MAX_AGE_SECONDS)
+            state = self.signer.loads(raw, max_age=AuthConfig.STATE_MAX_AGE_SECONDS)
         except BadSignature:
             return None
         if not secrets.compare_digest(str(state.get("nonce")), request.cookies.get(AuthConfig.STATE_COOKIE, "")):
             return None
         return state
 
-    def signed_in(request: Request, state: dict[str, Any], email: str, name: str | None, picture: str | None) -> Response:
-        previous = request.cookies.get(config.cookie_name)
+    def signed_in(self, request: Request, state: dict[str, Any], email: str, name: str | None, picture: str | None) -> Response:
+        previous = request.cookies.get(self.config.cookie_name)
         if previous:
-            store.delete(previous)
-        token = store.create(email, name, picture, lifetime)
+            self.store.delete(previous)
+        token = self.store.create(email, name, picture, self.lifetime)
         response = RedirectResponse(state.get("next") or "/", 303)
-        session_cookie(response, token)
+        self.session_cookie(response, token)
         response.delete_cookie(AuthConfig.STATE_COOKIE, path="/")
         return response
 
-    async def owner_login(request: Request) -> Response:
+    async def owner_login(self, request: Request) -> Response:
         """The one-click sign-in's form posts here."""
-        if config.google_configured or not local(request):
-            return not_set_up()
-        state = signed_state((await form_fields(request)).get("state", ""), request)
+        if self.config.google_configured or not self.local(request):
+            return self.not_set_up()
+        state = self.signed_state((await form_fields(request)).get("state", ""), request)
         if state is None:
             return page(NOT_SIGNED_IN, "This sign-in expired or started in another browser. Start again from the app.", 400)
-        return signed_in(request, state, config.owner_email, "Owner", None)
+        return self.signed_in(request, state, self.config.owner_email, "Owner", None)
 
-    async def callback(request: Request) -> Response:
+    async def callback(self, request: Request) -> Response:
         if request.query_params.get("error"):
             return page(NOT_SIGNED_IN, html.escape(request.query_params["error"]), 400)
-        if not config.google_configured:
-            return not_set_up()
+        if not self.config.google_configured:
+            return self.not_set_up()
         try:
-            state = signer.loads(request.query_params.get("state", ""), max_age=AuthConfig.STATE_MAX_AGE_SECONDS)
+            state = self.signer.loads(request.query_params.get("state", ""), max_age=AuthConfig.STATE_MAX_AGE_SECONDS)
         except BadSignature:
             return page(NOT_SIGNED_IN, "This sign-in link expired. Start again from the app.", 400)
         if not secrets.compare_digest(str(state.get("nonce")), request.cookies.get(AuthConfig.STATE_COOKIE, "")):
             return page(NOT_SIGNED_IN, "This sign-in did not start in this browser. Start again from the app.", 400)
         try:
-            profile = google.user(request.query_params.get("code", ""))
+            profile = self.google.user(request.query_params.get("code", ""))
         except Exception:  # noqa: BLE001 - shown to the person signing in
             return page(NOT_SIGNED_IN, "Google did not confirm the sign-in. Start again from the app.", 502)
         email = str(profile.get("email", "")).strip().casefold()
-        if not (email and profile.get("email_verified") is True and store.active_user(email)):
+        if not (email and profile.get("email_verified") is True and self.store.active_user(email)):
             return page("Not authorized", f"{html.escape(email or 'This account')} may not use the Luna apps.", 403)
-        return signed_in(request, state, email, profile.get("name"), profile.get("picture"))
+        return self.signed_in(request, state, email, profile.get("name"), profile.get("picture"))
 
-    async def logout(request: Request) -> Response:
-        token = request.cookies.get(config.cookie_name)
+    async def logout(self, request: Request) -> Response:
+        token = request.cookies.get(self.config.cookie_name)
         if token:
-            store.delete(token)
-        target = next_url(request)
+            self.store.delete(token)
+        target = self.next_url(request)
         response = RedirectResponse(target, 303) if target else page("Signed out", "You are signed out of every Luna app.")
-        session_cookie(response, None)
+        self.session_cookie(response, None)
         return response
 
-    async def session(request: Request) -> Response:
+    async def session(self, request: Request) -> Response:
         """For app servers: who the session token in ``X-Luna-Session`` belongs to."""
         token = request.headers.get(AuthConfig.SESSION_HEADER, "")
-        user = store.get(token) if token else None
+        user = self.store.get(token) if token else None
         if user is None:
             return JSONResponse({"error": "not signed in"}, 401)
         return JSONResponse(
-            {"user_id": user["user_id"], "hidden_apps": store.hidden_from(user["user_id"]),
+            {"user_id": user["user_id"], "hidden_apps": self.store.hidden_from(user["user_id"]),
              "email": user["email"], "email_verified": True, "name": user["name"],
              "picture": user["picture"],
              "expires_at": user["expires_at"].isoformat()}
         )
 
-    async def health(request: Request) -> Response:
+    async def health(self, request: Request) -> Response:
         return JSONResponse({"status": "ok", "version": AuthConfig.VERSION})
 
-    return Starlette(
-        routes=[
-            Route("/", home),
-            Route("/login", login),
-            Route("/login/owner", owner_login, methods=["POST"]),
-            Route("/callback", callback),
-            Route("/logout", logout),
-            Route("/session", session),
-            Route("/health", health),
-            *oauth_routes(config, store, oauth),
-            *admin_routes(config, store, oauth, app_transport),
-            *pin_routes(config, store),
-        ]
-    )
+    def app(self) -> Starlette:
+        return Starlette(
+            routes=[
+                Route("/", self.home),
+                Route("/login", self.login),
+                Route("/login/owner", self.owner_login, methods=["POST"]),
+                Route("/callback", self.callback),
+                Route("/logout", self.logout),
+                Route("/session", self.session),
+                Route("/health", self.health),
+                *oauth_routes(self.config, self.store, self.oauth),
+                *admin_routes(self.config, self.store, self.oauth, self.app_transport),
+                *pin_routes(self.config, self.store),
+            ]
+        )
+
+
+def create_app(
+    config: AuthConfig,
+    store: SessionStore,
+    google: GoogleSignIn,
+    oauth: OAuthStore,
+    app_transport: httpx.AsyncBaseTransport | None = None,
+) -> Starlette:
+    return SignOn(config, store, google, oauth, app_transport).app()

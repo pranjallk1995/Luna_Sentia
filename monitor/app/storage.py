@@ -64,6 +64,13 @@ def directory_bytes(path: Path) -> int:
     return total
 
 
+def volume_entry(name: str, size: int) -> dict[str, Any]:
+    volume = {"name": name, "bytes": size, "size": human(size)}
+    if name == DATABASES_VOLUME:
+        volume["note"] = "holds every app's database above; not counted again in the totals"
+    return volume
+
+
 class Storage:
     def __init__(self, store: Any, volumes_dir: str = "", clock=time.time) -> None:
         self.store = store
@@ -109,18 +116,18 @@ class Storage:
             item["total_bytes"] += row["bytes"] or 0
         for name, size in (self.volumes or {}).items():
             item = entry(app_of_volume(name))
-            volume = {"name": name, "bytes": size, "size": human(size)}
-            if name == DATABASES_VOLUME:
-                volume["note"] = "holds every app's database above; not counted again in the totals"
-            else:
+            item["volumes"].append(volume_entry(name, size))
+            if name != DATABASES_VOLUME:
                 item["total_bytes"] += size
-            item["volumes"].append(volume)
         ordered = sorted(apps.values(), key=lambda item: -item["total_bytes"])
         for item in ordered:
             item["total"] = human(item["total_bytes"])
         volumes_total = sum((self.volumes or {}).values()) if self.volumes else None
-        notes = [problem for problem in (databases_problem and f"Databases: {databases_problem}",
-                                         self.volumes_problem and f"Volumes: {self.volumes_problem}") if problem]
+        notes = []
+        if databases_problem:
+            notes.append(f"Databases: {databases_problem}")
+        if self.volumes_problem:
+            notes.append(f"Volumes: {self.volumes_problem}")
         return {
             "apps": ordered,
             "databases_bytes": sum(row["bytes"] or 0 for row in databases or []) if databases else None,

@@ -176,11 +176,17 @@ def error(code: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status, headers={"Cache-Control": "no-store"})
 
 
-def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) -> list[Route]:
-    consent_signer = URLSafeTimedSerializer(config.secret, salt="luna-oauth-consent")
+class OAuthRoutes:
+    """The OAuth 2.1 authorization server that AI assistants' connectors sign in through."""
 
-    def metadata_document() -> Response:
-        base = config.public_url
+    def __init__(self, config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) -> None:
+        self.config = config
+        self.sessions = sessions
+        self.oauth = oauth
+        self.consent_signer = URLSafeTimedSerializer(self.config.secret, salt="luna-oauth-consent")
+
+    def metadata_document(self) -> Response:
+        base = self.config.public_url
         return JSONResponse(
             {
                 "issuer": base,
@@ -194,10 +200,10 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
             }
         )
 
-    async def metadata(request: Request) -> Response:
-        return metadata_document()
+    async def metadata(self, request: Request) -> Response:
+        return self.metadata_document()
 
-    async def register(request: Request) -> Response:
+    async def register(self, request: Request) -> Response:
         try:
             body = await request.json()
         except ValueError:
@@ -209,7 +215,7 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
         method = body.get("token_endpoint_auth_method") or "none"
         if method not in {"none", "client_secret_post", "client_secret_basic"}:
             return error("invalid_client_metadata")
-        client_id, secret = oauth.register(name, uris, method != "none")
+        client_id, secret = self.oauth.register(name, uris, method != "none")
         answer = {
             "client_id": client_id,
             "client_name": name,
@@ -222,35 +228,35 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
             answer |= {"client_secret": secret, "client_secret_expires_at": 0}
         return JSONResponse(answer, status_code=201, headers={"Cache-Control": "no-store"})
 
-    def back_to_client(redirect_uri: str, **params: str | None) -> RedirectResponse:
+    def back_to_client(self, redirect_uri: str, **params: str | None) -> RedirectResponse:
         query = urlencode({key: value for key, value in params.items() if value is not None})
         return RedirectResponse(f"{redirect_uri}{'&' if '?' in redirect_uri else '?'}{query}", 303)
 
-    async def authorize(request: Request) -> Response:
+    async def authorize(self, request: Request) -> Response:
         params = request.query_params
-        client = oauth.client(params.get("client_id", ""))
+        client = self.oauth.client(params.get("client_id", ""))
         redirect_uri = params.get("redirect_uri", "")
         # Without a known client and its exact address there is nowhere safe to send an error.
         if client is None or redirect_uri not in client["redirect_uris"]:
             return page("Not a known app", "This app's sign-in details are not recognised. Add it again.", 400)
         state = params.get("state")
         if params.get("response_type") != "code":
-            return back_to_client(redirect_uri, error="unsupported_response_type", state=state)
+            return self.back_to_client(redirect_uri, error="unsupported_response_type", state=state)
         if not params.get("code_challenge") or params.get("code_challenge_method") != "S256":
-            return back_to_client(redirect_uri, error="invalid_request", state=state)
+            return self.back_to_client(redirect_uri, error="invalid_request", state=state)
         resource = params.get("resource") or None
-        if resource and not config.allows_resource(resource):
-            return back_to_client(redirect_uri, error="invalid_target", state=state)
-        token = request.cookies.get(config.cookie_name)
-        user = sessions.get(token) if token else None
+        if resource and not self.config.allows_resource(resource):
+            return self.back_to_client(redirect_uri, error="invalid_target", state=state)
+        token = request.cookies.get(self.config.cookie_name)
+        user = self.sessions.get(token) if token else None
         if user is None:
-            here = f"{config.public_url}/oauth/authorize?{urlencode(list(params.multi_items()))}"
+            here = f"{self.config.public_url}/oauth/authorize?{urlencode(list(params.multi_items()))}"
             return RedirectResponse(f"/login?{urlencode({'next': here})}", 303)
         # Hostnames are <app>-mcp.<domain>. A courtesy: each MCP server enforces this itself.
         asked_for = (urlparse(resource).hostname or "").split(".")[0].removesuffix("-mcp") if resource else ""
-        if asked_for in sessions.hidden_from(user["user_id"]):
+        if asked_for in self.sessions.hidden_from(user["user_id"]):
             return page("Not available", "This Luna app is not available to your account.", 403)
-        signed = consent_signer.dumps(
+        signed = self.consent_signer.dumps(
             {
                 "session": token_hash(token),
                 "client_id": client["client_id"],
@@ -275,22 +281,22 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
             f"<button style='{button}' name='decision' value='deny'>Deny</button></form>",
         )
 
-    async def decide(request: Request) -> Response:
+    async def decide(self, request: Request) -> Response:
         fields = await form_fields(request)
-        token = request.cookies.get(config.cookie_name, "")
-        user = sessions.get(token) if token else None
+        token = request.cookies.get(self.config.cookie_name, "")
+        user = self.sessions.get(token) if token else None
         try:
-            grant = consent_signer.loads(fields.get("request", ""), max_age=AuthConfig.OAUTH_CONSENT_SECONDS)
+            grant = self.consent_signer.loads(fields.get("request", ""), max_age=AuthConfig.OAUTH_CONSENT_SECONDS)
         except BadSignature:
             grant = None
         if user is None or grant is None or not secrets.compare_digest(grant["session"], token_hash(token)):
             return page("Not allowed", "This approval expired. Start again from the app.", 400)
         if fields.get("decision") != "allow":
-            return back_to_client(grant["redirect_uri"], error="access_denied", state=grant["state"])
-        code = oauth.issue_code(grant, user["user_id"])
-        return back_to_client(grant["redirect_uri"], code=code, state=grant["state"], iss=config.public_url)
+            return self.back_to_client(grant["redirect_uri"], error="access_denied", state=grant["state"])
+        code = self.oauth.issue_code(grant, user["user_id"])
+        return self.back_to_client(grant["redirect_uri"], code=code, state=grant["state"], iss=self.config.public_url)
 
-    def client_is_authentic(request: Request, fields: dict[str, str], client: dict[str, Any]) -> bool:
+    def client_is_authentic(self, request: Request, fields: dict[str, str], client: dict[str, Any]) -> bool:
         if client["secret_hash"] is None:
             return True
         secret = fields.get("client_secret", "")
@@ -302,7 +308,7 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
                 return False
         return bool(secret) and secrets.compare_digest(token_hash(secret), client["secret_hash"])
 
-    def client_id_of(request: Request, fields: dict[str, str]) -> str:
+    def client_id_of(self, request: Request, fields: dict[str, str]) -> str:
         scheme, _, credential = request.headers.get("authorization", "").partition(" ")
         if scheme.lower() == "basic":
             try:
@@ -311,14 +317,14 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
                 return ""
         return fields.get("client_id", "")
 
-    async def token_endpoint(request: Request) -> Response:
+    async def token_endpoint(self, request: Request) -> Response:
         fields = await form_fields(request)
-        client = oauth.client(client_id_of(request, fields))
-        if client is None or not client_is_authentic(request, fields, client):
+        client = self.oauth.client(self.client_id_of(request, fields))
+        if client is None or not self.client_is_authentic(request, fields, client):
             return error("invalid_client", 401)
         grant_type = fields.get("grant_type")
         if grant_type == "authorization_code":
-            grant = oauth.take_code(fields.get("code", ""))
+            grant = self.oauth.take_code(fields.get("code", ""))
             if (
                 grant is None
                 or grant["client_id"] != client["client_id"]
@@ -327,7 +333,7 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
             ):
                 return error("invalid_grant")
         elif grant_type == "refresh_token":
-            grant = oauth.take_refresh(fields.get("refresh_token", ""))
+            grant = self.oauth.take_refresh(fields.get("refresh_token", ""))
             if grant is None or grant["client_id"] != client["client_id"]:
                 return error("invalid_grant")
         else:
@@ -335,27 +341,32 @@ def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) 
         requested = fields.get("resource")
         if requested and grant["resource"] and requested != grant["resource"]:
             return error("invalid_target")
-        tokens = oauth.issue_tokens(client["client_id"], grant["user_id"], grant["resource"], grant["scope"])
+        tokens = self.oauth.issue_tokens(client["client_id"], grant["user_id"], grant["resource"], grant["scope"])
         return JSONResponse(tokens, headers={"Cache-Control": "no-store"})
 
-    async def introspect(request: Request) -> Response:
+    async def introspect(self, request: Request) -> Response:
         """For MCP servers: whose access token this is. Holding a token is what lets you ask."""
-        row = oauth.introspect((await form_fields(request)).get("token", ""))
+        row = self.oauth.introspect((await form_fields(request)).get("token", ""))
         if row is None:
             return JSONResponse({"active": False}, headers={"Cache-Control": "no-store"})
         return JSONResponse(
-            {"active": True, "sub": row["user_id"], "hidden_apps": sessions.hidden_from(row["user_id"]),
+            {"active": True, "sub": row["user_id"], "hidden_apps": self.sessions.hidden_from(row["user_id"]),
              "email": row["email"], "client_id": row["client_id"],
              "resource": row["resource"], "scope": row["scope"], "exp": int(row["expires_at"].timestamp())},
             headers={"Cache-Control": "no-store"},
         )
 
-    return [
-        Route("/.well-known/oauth-authorization-server", metadata),
-        Route("/.well-known/openid-configuration", metadata),
-        Route("/oauth/register", register, methods=["POST"]),
-        Route("/oauth/authorize", authorize, methods=["GET"]),
-        Route("/oauth/authorize", decide, methods=["POST"]),
-        Route("/oauth/token", token_endpoint, methods=["POST"]),
-        Route("/oauth/introspect", introspect, methods=["POST"]),
-    ]
+    def routes(self) -> list[Route]:
+        return [
+            Route("/.well-known/oauth-authorization-server", self.metadata),
+            Route("/.well-known/openid-configuration", self.metadata),
+            Route("/oauth/register", self.register, methods=["POST"]),
+            Route("/oauth/authorize", self.authorize, methods=["GET"]),
+            Route("/oauth/authorize", self.decide, methods=["POST"]),
+            Route("/oauth/token", self.token_endpoint, methods=["POST"]),
+            Route("/oauth/introspect", self.introspect, methods=["POST"]),
+        ]
+
+
+def oauth_routes(config: AuthConfig, sessions: SessionStore, oauth: OAuthStore) -> list[Route]:
+    return OAuthRoutes(config, sessions, oauth).routes()

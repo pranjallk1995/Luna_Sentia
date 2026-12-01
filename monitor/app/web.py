@@ -106,18 +106,34 @@ def live_signals(live: LiveState, apps: list[str] | None = None, models: list[st
     return signals(calls, intervals, snapshot["samples"], [])
 
 
-def create_app(config: MonitorConfig, live: LiveState, store: MonitorStore | None,
-               auth_transport: httpx.AsyncBaseTransport | None = None, storage: Storage | None = None) -> Starlette:
-    sessions = Sessions(config, auth_transport)
+class MonitorPages:
+    """The model monitor's page, its live stream and history, for the owner only."""
 
-    async def gate(request: Request) -> Response | None:
+    def __init__(
+        self,
+        config: MonitorConfig,
+        live: LiveState,
+        store: MonitorStore | None,
+        auth_transport: httpx.AsyncBaseTransport | None = None,
+        storage: Storage | None = None,
+    ) -> None:
+        self.config = config
+        self.live = live
+        self.store = store
+        self.auth_transport = auth_transport
+        self.storage = storage
+        self.sessions = Sessions(self.config, self.auth_transport)
+        self.assets = asset_version()
+        self.page = (STATIC / "index.html").read_text().replace("__ASSETS__", self.assets).replace("__BRAND__", MonitorConfig.BRAND)
+
+    async def gate(self, request: Request) -> Response | None:
         """None for the owner; otherwise the page or error to answer with."""
-        user = await sessions.user(request.cookies.get(MonitorConfig.COOKIE_NAME))
+        user = await self.sessions.user(request.cookies.get(MonitorConfig.COOKIE_NAME))
         wants_page = not request.url.path.startswith("/api/")
         if user is None:
             if wants_page:
-                here = f"{config.public_url}{request.url.path}"
-                return RedirectResponse(f"{config.auth_public_url}/login?next={quote(here, safe='')}", 303)
+                here = f"{self.config.public_url}{request.url.path}"
+                return RedirectResponse(f"{self.config.auth_public_url}/login?next={quote(here, safe='')}", 303)
             return JSONResponse({"error": "not signed in"}, 401)
         if user.get("user_id") != MonitorConfig.OWNER_ID:
             if wants_page:
@@ -125,29 +141,26 @@ def create_app(config: MonitorConfig, live: LiveState, store: MonitorStore | Non
             return JSONResponse({"error": "owner only"}, 403)
         return None
 
-    assets = asset_version()
-    page = (STATIC / "index.html").read_text().replace("__ASSETS__", assets).replace("__BRAND__", MonitorConfig.BRAND)
+    async def index(self, request: Request) -> Response:
+        return await self.gate(request) or HTMLResponse(self.page, headers={"Cache-Control": "no-store"})
 
-    async def index(request: Request) -> Response:
-        return await gate(request) or HTMLResponse(page, headers={"Cache-Control": "no-store"})
-
-    async def live_stream(request: Request) -> Response:
-        if refused := await gate(request):
+    async def live_stream(self, request: Request) -> Response:
+        if refused := await self.gate(request):
             return refused
 
         apps, models = chosen(request)
 
         async def events():
-            snapshot = live.snapshot()
-            snapshot["signals"] = live_signals(live, apps, models)
+            snapshot = self.live.snapshot()
+            snapshot["signals"] = live_signals(self.live, apps, models)
             # A page left open across an upgrade sees a new version and reloads itself.
-            snapshot["assets"] = assets
+            snapshot["assets"] = self.assets
             yield f"event: snapshot\ndata: {json.dumps(snapshot)}\n\n"
             last_call, since = snapshot["last_call"], snapshot["samples"][-1]["at"] if snapshot["samples"] else 0.0
             while not await request.is_disconnected():
                 await asyncio.sleep(LIVE_TICK_SECONDS)
-                update = live.snapshot(after_call=last_call, since=since)
-                update["signals"] = live_signals(live, apps, models)
+                update = self.live.snapshot(after_call=last_call, since=since)
+                update["signals"] = live_signals(self.live, apps, models)
                 last_call = update["last_call"] or last_call
                 if update["samples"]:
                     since = update["samples"][-1]["at"]
@@ -156,10 +169,10 @@ def create_app(config: MonitorConfig, live: LiveState, store: MonitorStore | Non
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
-    async def history(request: Request) -> Response:
-        if refused := await gate(request):
+    async def history(self, request: Request) -> Response:
+        if refused := await self.gate(request):
             return refused
-        if store is None:
+        if self.store is None:
             return JSONResponse({"error": "No database is configured."}, 503)
         try:
             end = float(request.query_params.get("end") or time.time())
@@ -167,38 +180,44 @@ def create_app(config: MonitorConfig, live: LiveState, store: MonitorStore | Non
         except ValueError:
             return JSONResponse({"error": "seconds and end must be numbers."}, 400)
         try:
-            data = await asyncio.to_thread(store.history, end - span, end, *chosen(request))
+            data = await asyncio.to_thread(self.store.history, end - span, end, *chosen(request))
         except Exception as error:  # noqa: BLE001 - shown on the page
             return JSONResponse({"error": f"The monitor's database could not be read: {error}"}, 503)
         data["signals"] = signals(data["calls"], data.pop("intervals"), data["samples"], data["events"])
         data["start"], data["end"] = end - span, end
         return JSONResponse(data)
 
-    async def disk(request: Request) -> Response:
+    async def disk(self, request: Request) -> Response:
         """The disk each app takes, for the history page; the same report as the get_storage tool."""
-        if refused := await gate(request):
+        if refused := await self.gate(request):
             return refused
-        if storage is None or store is None:
+        if self.storage is None or self.store is None:
             return JSONResponse({"error": "Disk use is not measured here."}, 503)
         databases, problem = None, None
         try:
-            databases = await asyncio.to_thread(store.database_sizes)
+            databases = await asyncio.to_thread(self.store.database_sizes)
         except Exception as error:  # noqa: BLE001 - shown on the page
             problem = str(error)
-        return JSONResponse(storage.report(databases, problem))
+        return JSONResponse(self.storage.report(databases, problem))
 
-    async def logout(request: Request) -> Response:
-        return RedirectResponse(f"{config.auth_public_url}/logout?next={quote(config.public_url + '/', safe='')}", 303)
+    async def logout(self, request: Request) -> Response:
+        return RedirectResponse(f"{self.config.auth_public_url}/logout?next={quote(self.config.public_url + '/', safe='')}", 303)
 
-    async def health(request: Request) -> Response:
+    async def health(self, request: Request) -> Response:
         return JSONResponse({"status": "ok"})
 
-    return Starlette(routes=[
-        Route("/", index),
-        Route("/api/live", live_stream),
-        Route("/api/history", history),
-        Route("/api/storage", disk),
-        Route("/logout", logout),
-        Route("/health", health),
-        Mount("/static", Assets(directory=STATIC), name="static"),
-    ])
+    def app(self) -> Starlette:
+        return Starlette(routes=[
+            Route("/", self.index),
+            Route("/api/live", self.live_stream),
+            Route("/api/history", self.history),
+            Route("/api/storage", self.disk),
+            Route("/logout", self.logout),
+            Route("/health", self.health),
+            Mount("/static", Assets(directory=STATIC), name="static"),
+        ])
+
+
+def create_app(config: MonitorConfig, live: LiveState, store: MonitorStore | None,
+               auth_transport: httpx.AsyncBaseTransport | None = None, storage: Storage | None = None) -> Starlette:
+    return MonitorPages(config, live, store, auth_transport, storage).app()

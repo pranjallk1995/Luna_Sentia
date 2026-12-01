@@ -17,6 +17,7 @@ import json
 import logging
 import socket
 import time
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -32,6 +33,17 @@ logger = logging.getLogger(__name__)
 HOP_BY_HOP = frozenset({b"connection", b"keep-alive", b"transfer-encoding", b"te", b"trailer", b"upgrade", b"host", b"content-length"})
 NAME_SECONDS = 600.0
 
+
+
+@dataclass
+class Relayed:
+    """What a relayed reply did, for the call's record."""
+    status: int | None = None
+    tail: bytearray = field(default_factory=bytearray)
+    size: int = 0
+    first: float | None = None
+    outcome: str = "ok"
+    error: str | None = None
 
 class OllamaProxy:
     def __init__(self, live: LiveState, upstream_url: str, transport: httpx.AsyncBaseTransport | None = None,
@@ -97,42 +109,25 @@ class OllamaProxy:
         hung_up = asyncio.Event()
 
         async def watch() -> None:
-            while (await receive())["type"] != "http.disconnect":
-                pass
+            message = await receive()
+            while message["type"] != "http.disconnect":
+                message = await receive()
             hung_up.set()
 
         watcher = asyncio.create_task(watch())
-        status, tail, size, first, outcome, error = None, bytearray(), 0, None, "ok", None
+        relayed = Relayed()
         response = None
         try:
             response = await self.until_hung_up(self.client.send(request, stream=True), hung_up)
             if response is None:
-                outcome = "cancelled"
+                relayed.outcome = "cancelled"
                 return
-            status = response.status_code
-            await send({"type": "http.response.start", "status": status,
-                        "headers": [(k, v) for k, v in response.headers.raw if k.lower() not in HOP_BY_HOP - {b"content-length"}]})
-            chunks = response.aiter_raw()
-            while True:
-                chunk = await self.until_hung_up(anext(chunks, None), hung_up)
-                if chunk is None:
-                    if hung_up.is_set():
-                        outcome = "cancelled"
-                    break
-                first = first or time.time()
-                size += len(chunk)
-                tail += chunk
-                del tail[: -MonitorConfig.REPLY_TAIL_BYTES]
-                await send({"type": RESPONSE_BODY, "body": chunk, "more_body": True})
-            if outcome == "ok":
-                await send({"type": RESPONSE_BODY, "body": b"", "more_body": False})
-                if status >= 400:
-                    outcome, error = "failed", bytes(tail[-500:]).decode(errors="replace")
+            await self.stream(response, send, hung_up, relayed)
         except httpx.HTTPError as problem:
-            outcome, error = "failed", f"{type(problem).__name__}: {problem}"
-            if status is None:
+            relayed.outcome, relayed.error = "failed", f"{type(problem).__name__}: {problem}"
+            if relayed.status is None:
                 await self.refuse(send, f"Luna Sentia could not reach Ollama: {problem}")
-                status = 502
+                relayed.status = 502
         finally:
             watcher.cancel()
             if self.residency is not None:
@@ -140,8 +135,28 @@ class OllamaProxy:
             if response is not None:
                 await response.aclose()
             if call is not None:
-                self.live.finish(call, status, outcome, bytes(tail), first, size, error,
-                                 timings(bytes(tail)) if outcome == "ok" else None)
+                tail = bytes(relayed.tail)
+                self.live.finish(call, relayed.status, relayed.outcome, relayed.first, relayed.size, relayed.error,
+                                 timings(tail) if relayed.outcome == "ok" else None)
+
+    async def stream(self, response: httpx.Response, send, hung_up: asyncio.Event, relayed: Relayed) -> None:
+        """Pass Ollama's reply on as it comes, keeping its last bytes for the timings it ends with."""
+        relayed.status = response.status_code
+        await send({"type": "http.response.start", "status": relayed.status,
+                    "headers": [(k, v) for k, v in response.headers.raw if k.lower() not in HOP_BY_HOP - {b"content-length"}]})
+        chunks = response.aiter_raw()
+        while (chunk := await self.until_hung_up(anext(chunks, None), hung_up)) is not None:
+            relayed.first = relayed.first or time.time()
+            relayed.size += len(chunk)
+            relayed.tail += chunk
+            del relayed.tail[: -MonitorConfig.REPLY_TAIL_BYTES]
+            await send({"type": RESPONSE_BODY, "body": chunk, "more_body": True})
+        if hung_up.is_set():
+            relayed.outcome = "cancelled"
+            return
+        await send({"type": RESPONSE_BODY, "body": b"", "more_body": False})
+        if relayed.status >= 400:
+            relayed.outcome, relayed.error = "failed", bytes(relayed.tail[-500:]).decode(errors="replace")
 
     @staticmethod
     async def until_hung_up(awaitable, hung_up: asyncio.Event):

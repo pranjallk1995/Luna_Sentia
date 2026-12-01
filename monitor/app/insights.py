@@ -47,6 +47,57 @@ def rate(tokens: float, ms: float) -> float | None:
     return tokens / (ms / 1000) if ms > 0 else None
 
 
+# Each graded signal: its label, the value at or above which it leans one way and below which it leans the
+# other, and what to say for each leaning.
+GRADES: dict[str, dict[str, Any]] = {
+    "overlap": {
+        "label": "Busy time with requests overlapping", "high": (0.25, "vllm"), "low": (0.05, "ollama"),
+        "vllm": "Overlapping requests queue in Ollama; vLLM would run them together.",
+        "ollama": "Requests rarely overlap, so batching would have little to batch.",
+        "neutral": "Some overlap: batching would help at the busiest moments.",
+    },
+    "wait": {
+        "label": "Call time spent waiting", "high": (0.3, "vllm"), "low": (0.1, "ollama"),
+        "vllm": "Much of each call is queueing, which batching removes.",
+        "ollama": "Calls spend almost all their time computing, not queueing.",
+        "neutral": "Some queueing, mostly at busy moments.",
+    },
+    "headroom": {
+        "label": "Least free VRAM", "high": (4096, "vllm"), "low": (2048, "ollama"),
+        "ollama": "Too little room stays free for vLLM's fixed reservation without starving SigLIP, Docling, or CLAP.",
+        "vllm": "Enough VRAM stays free for vLLM to reserve its share.",
+        "neutral": "Tight: vLLM would fit only with a small reservation.",
+    },
+}
+
+
+def graded(key: str, value: float | None) -> dict[str, Any] | None:
+    """A finding that leans one way above its high mark, the other below its low mark, and neither between."""
+    if value is None:
+        return None
+    grade = GRADES[key]
+    (high, above), (low, below) = grade["high"], grade["low"]
+    leaning = "neutral"
+    if value >= high:
+        leaning = above
+    elif value < low:
+        leaning = below
+    return {"key": key, "label": grade["label"], "value": value, "leaning": leaning, "note": grade[leaning]}
+
+
+def verdict_of(enough: bool, leaning: dict[str, str]) -> str:
+    queueing = [leaning.get("overlap"), leaning.get("wait")]
+    if not enough:
+        return "Not enough calls yet. Leave the monitor running through a few real imports before deciding."
+    if leaning.get("headroom") == "ollama":
+        return "Stay on Ollama for now: too little VRAM stays free for vLLM's fixed reservation."
+    if queueing.count("vllm") == 2:
+        return "Worth trying vLLM: requests overlap and queue, and there is room for its reservation."
+    if queueing.count("ollama") == 2:
+        return "Stay on Ollama: requests rarely overlap, so batching would have little to batch."
+    return "Mixed: batching would help at the busiest moments. Watch a busier stretch before deciding."
+
+
 def signals(calls: list[dict[str, Any]], intervals: list[dict[str, Any]], samples: list[dict[str, Any]],
             events: list[dict[str, Any]]) -> dict[str, Any]:
     done = [call for call in calls if call.get("outcome") == "ok" and call.get("wall_ms") is not None]
@@ -64,49 +115,26 @@ def signals(calls: list[dict[str, Any]], intervals: list[dict[str, Any]], sample
     headroom = min(headrooms) if headrooms else None
     loads = sum(1 for event in events if event.get("event") == "loaded")
 
-    findings = []
-
-    def finding(key: str, label: str, value: Any, leaning: str, note: str) -> None:
-        findings.append({"key": key, "label": label, "value": value, "leaning": leaning, "note": note})
-
-    if overlap_share is not None:
-        leaning = "vllm" if overlap_share >= 0.25 else "ollama" if overlap_share < 0.05 else "neutral"
-        finding("overlap", "Busy time with requests overlapping", overlap_share, leaning,
-                "Overlapping requests queue in Ollama; vLLM would run them together."
-                if leaning == "vllm" else "Requests rarely overlap, so batching would have little to batch."
-                if leaning == "ollama" else "Some overlap: batching would help at the busiest moments.")
-    if wait_share is not None:
-        leaning = "vllm" if wait_share >= 0.3 else "ollama" if wait_share < 0.1 else "neutral"
-        finding("wait", "Call time spent waiting", wait_share, leaning,
-                "Much of each call is queueing, which batching removes." if leaning == "vllm"
-                else "Calls spend almost all their time computing, not queueing." if leaning == "ollama"
-                else "Some queueing, mostly at busy moments.")
-    if headroom is not None:
-        leaning = "ollama" if headroom < 2048 else "vllm" if headroom >= 4096 else "neutral"
-        finding("headroom", "Least free VRAM", headroom, leaning,
-                "Too little room stays free for vLLM's fixed reservation without starving SigLIP, Docling, or CLAP."
-                if leaning == "ollama" else "Enough VRAM stays free for vLLM to reserve its share."
-                if leaning == "vllm" else "Tight: vLLM would fit only with a small reservation.")
+    findings = [
+        finding
+        for finding in (
+            graded("overlap", overlap_share),
+            graded("wait", wait_share),
+            graded("headroom", headroom),
+        )
+        if finding
+    ]
     if done:
         cold_ms = sum(call["load_ms"] for call in cold)
-        finding("loads", "Calls that waited for a model load", share(len(cold), len(done)),
-                "vllm" if len(cold) / len(done) >= 0.1 else "neutral",
-                f"{len(cold)} calls spent {cold_ms / 1000:.0f} s loading models ({loads} loads seen). "
-                "vLLM keeps its model loaded, at the cost of holding the memory.")
+        findings.append({
+            "key": "loads", "label": "Calls that waited for a model load", "value": share(len(cold), len(done)),
+            "leaning": "vllm" if len(cold) / len(done) >= 0.1 else "neutral",
+            "note": f"{len(cold)} calls spent {cold_ms / 1000:.0f} s loading models ({loads} loads seen). "
+                    "vLLM keeps its model loaded, at the cost of holding the memory.",
+        })
 
     enough = len(done) >= MIN_CALLS and busy >= MIN_BUSY_SECONDS
-    leaning = {f["key"]: f["leaning"] for f in findings}
-    queueing = [leaning.get("overlap"), leaning.get("wait")]
-    if not enough:
-        verdict = "Not enough calls yet. Leave the monitor running through a few real imports before deciding."
-    elif leaning.get("headroom") == "ollama":
-        verdict = "Stay on Ollama for now: too little VRAM stays free for vLLM's fixed reservation."
-    elif queueing.count("vllm") == 2:
-        verdict = "Worth trying vLLM: requests overlap and queue, and there is room for its reservation."
-    elif queueing.count("ollama") == 2:
-        verdict = "Stay on Ollama: requests rarely overlap, so batching would have little to batch."
-    else:
-        verdict = "Mixed: batching would help at the busiest moments. Watch a busier stretch before deciding."
+    verdict = verdict_of(enough, {f["key"]: f["leaning"] for f in findings})
 
     return {
         "enough": enough,

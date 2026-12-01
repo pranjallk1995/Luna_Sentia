@@ -52,7 +52,7 @@ class LiveState:
             self.in_flight[call.id] = call
             return call
 
-    def finish(self, call: Call, status: int | None, outcome: str, tail: bytes = b"", ttfb: float | None = None,
+    def finish(self, call: Call, status: int | None, outcome: str, ttfb: float | None = None,
                response_bytes: int = 0, error: str | None = None, found: dict[str, int] | None = None) -> None:
         with self._lock:
             if call.id not in self.in_flight:

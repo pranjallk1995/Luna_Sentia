@@ -123,28 +123,33 @@ def hash_pin(pin: str, salt: bytes, iterations: int) -> bytes:
     return hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, iterations)
 
 
-def pin_routes(config: AuthConfig, store: SessionStore) -> list[Route]:
-    signer = URLSafeTimedSerializer(config.secret, salt="luna-pin-form")
+class PinPages:
+    """The hidden-items PIN page and the check apps make against it."""
 
-    def signed_in(token: str | None) -> dict[str, Any] | None:
-        return store.get(token) if token else None
+    def __init__(self, config: AuthConfig, store: SessionStore) -> None:
+        self.config = config
+        self.store = store
+        self.signer = URLSafeTimedSerializer(self.config.secret, salt="luna-pin-form")
 
-    def fresh(user: dict[str, Any]) -> bool:
+    def signed_in(self, token: str | None) -> dict[str, Any] | None:
+        return self.store.get(token) if token else None
+
+    def fresh(self, user: dict[str, Any]) -> bool:
         signed_in_at = user.get("signed_in_at")
         return signed_in_at is not None and datetime.now(UTC) - signed_in_at < FRESH_SIGN_IN
 
-    def back_to(request: Request, fields: dict[str, str] | None = None) -> str | None:
+    def back_to(self, request: Request, fields: dict[str, str] | None = None) -> str | None:
         target = (fields or request.query_params).get("next", "")
-        return target if target and config.allows_next(target) else None
+        return target if target and self.config.allows_next(target) else None
 
-    def here(target: str | None) -> str:
-        return f"{config.public_url}/pin" + (f"?next={quote(target, safe='')}" if target else "")
+    def here(self, target: str | None) -> str:
+        return f"{self.config.public_url}/pin" + (f"?next={quote(target, safe='')}" if target else "")
 
-    def check(user_id: str, pin: str) -> tuple[bool, dict[str, Any]]:
+    def check(self, user_id: str, pin: str) -> tuple[bool, dict[str, Any]]:
         """Whether ``pin`` is right, and what to tell the person when it is not."""
-        stored = store.take_pin_attempt(user_id, MAX_ATTEMPTS, LOCK)
+        stored = self.store.take_pin_attempt(user_id, MAX_ATTEMPTS, LOCK)
         if stored is None:
-            state = store.pin_state(user_id)
+            state = self.store.pin_state(user_id)
             if state is None:
                 return False, {"error": "Set a PIN first.", "status": 409}
             minutes = max(1, -(-state["locked_seconds"] // 60))
@@ -153,7 +158,7 @@ def pin_routes(config: AuthConfig, store: SessionStore) -> list[Route]:
         if PIN.fullmatch(pin) and hmac.compare_digest(
             hash_pin(pin, bytes(stored["salt"]), stored["iterations"]), bytes(stored["pin_hash"])
         ):
-            store.clear_pin_attempts(user_id)
+            self.store.clear_pin_attempts(user_id)
             return True, {}
         left = stored["attempts_left"]
         if left == 0:
@@ -162,16 +167,16 @@ def pin_routes(config: AuthConfig, store: SessionStore) -> list[Route]:
         return False, {"error": f"Wrong PIN. {left} {'try' if left == 1 else 'tries'} left.",
                        "attempts_left": left, "status": 403}
 
-    def settings_page(user: dict[str, Any], token: str, target: str | None, problem: str = "") -> Response:
-        has_pin = store.pin_state(user["user_id"]) is not None
-        signed = signer.dumps({"session": token_hash(token)})
-        again = html.escape(f"/login?fresh=1&next={quote(here(target), safe='')}", quote=True)
+    def settings_page(self, user: dict[str, Any], token: str, target: str | None, problem: str = "") -> Response:
+        has_pin = self.store.pin_state(user["user_id"]) is not None
+        signed = self.signer.dumps({"session": token_hash(token)})
+        again = html.escape(f"/login?fresh=1&next={quote(self.here(target), safe='')}", quote=True)
         hidden = (
             f"<input type='hidden' name='form' value='{html.escape(signed, quote=True)}'>"
             + (f"<input type='hidden' name='next' value='{html.escape(target, quote=True)}'>" if target else "")
         )
-        new = digits_field("pin", "New PIN", "6 to 12 digits", focus=fresh(user)) + digits_field("confirm", "New PIN again")
-        if fresh(user):
+        new = digits_field("pin", "New PIN", "6 to 12 digits", focus=self.fresh(user)) + digits_field("confirm", "New PIN again")
+        if self.fresh(user):
             body = f"<form method='post' action='/pin'>{hidden}{new}<button class='primary'>Save PIN</button></form>"
         elif has_pin:
             body = (
@@ -195,86 +200,91 @@ def pin_routes(config: AuthConfig, store: SessionStore) -> list[Route]:
             "Hidden-items PIN",
             "One PIN for the hidden images, documents, and music in Luna Visia, Lexia, and Vibia.",
             f"{chip}{error}{body}",
-            config.allows_next,
+            self.config.allows_next,
             target,
             400 if problem else 200,
         )
 
-    async def settings(request: Request) -> Response:
-        token = request.cookies.get(config.cookie_name)
-        user = signed_in(token)
-        target = back_to(request)
+    async def settings(self, request: Request) -> Response:
+        token = request.cookies.get(self.config.cookie_name)
+        user = self.signed_in(token)
+        target = self.back_to(request)
         if user is None:
-            return RedirectResponse(f"/login?next={quote(here(target), safe='')}", 303)
-        return settings_page(user, token, target)
+            return RedirectResponse(f"/login?next={quote(self.here(target), safe='')}", 303)
+        return self.settings_page(user, token, target)
 
-    async def save(request: Request) -> Response:
-        token = request.cookies.get(config.cookie_name)
-        user = signed_in(token)
+    async def save(self, request: Request) -> Response:
+        token = request.cookies.get(self.config.cookie_name)
+        user = self.signed_in(token)
         fields = await form_fields(request)
-        target = back_to(request, fields)
+        target = self.back_to(request, fields)
         try:
-            signed = signer.loads(fields.get("form", ""), max_age=FORM_SECONDS)
+            signed = self.signer.loads(fields.get("form", ""), max_age=FORM_SECONDS)
         except BadSignature:
             signed = None
         if user is None or signed is None or not secrets.compare_digest(signed["session"], token_hash(token)):
             return pin_card("Not changed", "This page expired, so nothing was saved.",
-                            f"<a class='button' href='{html.escape(here(target), quote=True)}'>Reload it</a>",
-                            config.allows_next, None, 403)
+                            f"<a class='button' href='{html.escape(self.here(target), quote=True)}'>Reload it</a>",
+                            self.config.allows_next, None, 403)
         pin = fields.get("pin", "")
         if not PIN.fullmatch(pin):
-            return settings_page(user, token, target, "A PIN is 6 to 12 digits.")
+            return self.settings_page(user, token, target, "A PIN is 6 to 12 digits.")
         if pin != fields.get("confirm"):
-            return settings_page(user, token, target, "The two new PINs do not match.")
-        if not fresh(user):
-            if store.pin_state(user["user_id"]) is None:
-                return settings_page(user, token, target, "Sign in with Google again to set your PIN.")
-            right, problem = check(user["user_id"], fields.get("current", ""))
+            return self.settings_page(user, token, target, "The two new PINs do not match.")
+        if not self.fresh(user):
+            if self.store.pin_state(user["user_id"]) is None:
+                return self.settings_page(user, token, target, "Sign in with Google again to set your PIN.")
+            right, problem = self.check(user["user_id"], fields.get("current", ""))
             if not right:
-                return settings_page(user, token, target, problem["error"])
+                return self.settings_page(user, token, target, problem["error"])
         salt = secrets.token_bytes(16)
-        store.set_pin(user["user_id"], salt, hash_pin(pin, salt, ITERATIONS), ITERATIONS)
+        self.store.set_pin(user["user_id"], salt, hash_pin(pin, salt, ITERATIONS), ITERATIONS)
         return pin_card(
             "PIN saved",
             "Type it into the Hidden tab of Luna Visia, Lexia, or Vibia to see your hidden items.",
             "<span class='chip on'>PIN set</span>",
-            config.allows_next,
+            self.config.allows_next,
             target,
         )
 
-    def caller(request: Request) -> dict[str, Any] | None:
-        return signed_in(request.headers.get(AuthConfig.SESSION_HEADER, ""))
+    def caller(self, request: Request) -> dict[str, Any] | None:
+        return self.signed_in(request.headers.get(AuthConfig.SESSION_HEADER, ""))
 
-    async def status(request: Request) -> Response:
+    async def status(self, request: Request) -> Response:
         """For app servers: whether this person has a PIN, and whether it is locked."""
-        user = caller(request)
+        user = self.caller(request)
         if user is None:
             return JSONResponse({"error": "not signed in"}, 401)
-        state = store.pin_state(user["user_id"])
+        state = self.store.pin_state(user["user_id"])
         return JSONResponse({
             "pin_set": state is not None,
             "locked_seconds": state["locked_seconds"] if state else 0,
-            "settings_url": f"{config.public_url}/pin",
+            "settings_url": f"{self.config.public_url}/pin",
         })
 
-    async def verify(request: Request) -> Response:
+    async def verify(self, request: Request) -> Response:
         """For app servers: check a PIN typed into an app's Hidden tab."""
-        user = caller(request)
+        user = self.caller(request)
         if user is None:
             return JSONResponse({"error": "not signed in"}, 401)
         try:
             pin = str(json.loads(await request.body() or b"{}").get("pin", ""))
         except (ValueError, AttributeError):
             return JSONResponse({"error": "Send the PIN as JSON."}, 400)
-        right, problem = check(user["user_id"], pin)
+        right, problem = self.check(user["user_id"], pin)
         if right:
             return JSONResponse({"ok": True})
         status_code = problem.pop("status")
         return JSONResponse(problem, status_code)
 
-    return [
-        Route("/pin", settings),
-        Route("/pin", save, methods=["POST"]),
-        Route("/pin/status", status),
-        Route("/pin/verify", verify, methods=["POST"]),
-    ]
+    def routes(self) -> list[Route]:
+        return [
+            Route("/pin", self.settings),
+            Route("/pin", self.save, methods=["POST"]),
+            Route("/pin/status", self.status),
+            Route("/pin/verify", self.verify, methods=["POST"]),
+        ]
+
+
+def pin_routes(config: AuthConfig, store: SessionStore) -> list[Route]:
+    return PinPages(config, store).routes()

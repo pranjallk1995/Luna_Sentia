@@ -99,19 +99,23 @@ class Pictures:
             line = raw.decode(errors="replace").rstrip()
             tail = (tail + [line])[-8:]
             if line.startswith("{"):
-                try:
-                    fields = json.loads(line)
-                except ValueError:
-                    fields = {}
-                if "vram_mb" in fields:
-                    if picture:
-                        picture.vram_mb = int(fields["vram_mb"])
-                    continue
-                logger.info("%s %s", picture.id[:8] if picture else "weights", line)
+                self.reported(line, picture)
         code = await process.wait()
         if code and not (picture and picture.status == "cancelled"):
             logger.warning("%s failed:\n%s", " ".join(arguments), "\n".join(tail))
         return code
+
+    @staticmethod
+    def reported(line: str, picture: Picture | None) -> None:
+        """A pass's JSON line: the GPU memory it holds is kept, the rest logged."""
+        try:
+            fields = json.loads(line)
+        except ValueError:
+            fields = {}
+        if "vram_mb" not in fields:
+            logger.info("%s %s", picture.id[:8] if picture else "weights", line)
+        elif picture:
+            picture.vram_mb = int(fields["vram_mb"])
 
     def busy(self) -> bool:
         return self.preparing or self.running is not None or not self.queue.empty()
@@ -225,30 +229,33 @@ class Pictures:
                     self.forget(picture)
 
 
-def create_app(pictures: Pictures | None = None) -> Starlette:
-    pictures = pictures or Pictures(weights.ROOT, os.getenv("IMAGEGEN_OLLAMA_URL", "http://luna-sentia-ollama-engine:11434"))
+class ImageServer:
+    """The image server's routes over its picture queue."""
+
+    def __init__(self, pictures: Pictures | None = None) -> None:
+        self.pictures = pictures or Pictures(weights.ROOT, os.getenv("IMAGEGEN_OLLAMA_URL", "http://luna-sentia-ollama-engine:11434"))
 
     @asynccontextmanager
-    async def lifespan(app: Starlette) -> AsyncIterator[None]:
-        tasks = [asyncio.create_task(pictures.work()), asyncio.create_task(pictures.sweep())]
+    async def lifespan(self, app: Starlette) -> AsyncIterator[None]:
+        tasks = [asyncio.create_task(self.pictures.work()), asyncio.create_task(self.pictures.sweep())]
         yield
-        if pictures.running:
-            pictures.cancel(pictures.running)
+        if self.pictures.running:
+            self.pictures.cancel(self.pictures.running)
         for task in tasks:
             task.cancel()
 
-    def found(request: Request) -> Picture | None:
-        return pictures.by_id.get(request.path_params["id"])
+    def found(self, request: Request) -> Picture | None:
+        return self.pictures.by_id.get(request.path_params["id"])
 
-    async def health(request: Request) -> Response:
-        return JSONResponse({"ok": True, "ready": pictures.is_ready(), "preparing": pictures.preparing})
+    async def health(self, request: Request) -> Response:
+        return JSONResponse({"ok": True, "ready": self.pictures.is_ready(), "preparing": self.pictures.preparing})
 
-    async def status(request: Request) -> Response:
-        return JSONResponse(pictures.status())
+    async def status(self, request: Request) -> Response:
+        return JSONResponse(self.pictures.status())
 
-    async def create(request: Request) -> Response:
-        if not pictures.is_ready():
-            reason = pictures.problem or "the image model is still being downloaded and prepared (first start)"
+    async def create(self, request: Request) -> Response:
+        if not self.pictures.is_ready():
+            reason = self.pictures.problem or "the image model is still being downloaded and prepared (first start)"
             return JSONResponse({"error": reason}, status_code=503)
         try:
             body = await request.json()
@@ -261,33 +268,38 @@ def create_app(pictures: Pictures | None = None) -> Starlette:
         if not prompt or len(references) > MAX_REFERENCES or not 256 <= resolution <= 2048:
             return JSONResponse({"error": f"a prompt, up to {MAX_REFERENCES} references, and a resolution of "
                                           "256 to 2048 pixels"}, status_code=400)
-        picture = pictures.add(prompt, references, resolution, seed)
+        picture = self.pictures.add(prompt, references, resolution, seed)
         return JSONResponse(picture.public(), status_code=202)
 
-    async def show(request: Request) -> Response:
-        picture = found(request)
+    async def show(self, request: Request) -> Response:
+        picture = self.found(request)
         return JSONResponse(picture.public()) if picture else JSONResponse({"error": "no such picture"}, status_code=404)
 
-    async def image(request: Request) -> Response:
-        picture = found(request)
-        if not picture or picture.status != "done" or not pictures.image(picture).exists():
+    async def image(self, request: Request) -> Response:
+        picture = self.found(request)
+        if not picture or picture.status != "done" or not self.pictures.image(picture).exists():
             return JSONResponse({"error": "no finished picture"}, status_code=404)
-        data = pictures.image(picture).read_bytes()
-        pictures.forget(picture)
+        data = self.pictures.image(picture).read_bytes()
+        self.pictures.forget(picture)
         return Response(data, media_type="image/png")
 
-    async def remove(request: Request) -> Response:
-        picture = found(request)
+    async def remove(self, request: Request) -> Response:
+        picture = self.found(request)
         if picture:
-            pictures.cancel(picture)
+            self.pictures.cancel(picture)
         return JSONResponse({"ok": True})
 
-    return Starlette(routes=[
-        Route("/health", health), Route("/status", status),
-        Route("/pictures", create, methods=["POST"]),
-        Route("/pictures/{id}", show, methods=["GET"]), Route("/pictures/{id}", remove, methods=["DELETE"]),
-        Route("/pictures/{id}/image", image),
-    ], lifespan=lifespan)
+    def app(self) -> Starlette:
+        return Starlette(routes=[
+            Route("/health", self.health), Route("/status", self.status),
+            Route("/pictures", self.create, methods=["POST"]),
+            Route("/pictures/{id}", self.show, methods=["GET"]), Route("/pictures/{id}", self.remove, methods=["DELETE"]),
+            Route("/pictures/{id}/image", self.image),
+        ], lifespan=self.lifespan)
+
+
+def create_app(pictures: Pictures | None = None) -> Starlette:
+    return ImageServer(pictures).app()
 
 
 if __name__ == "__main__":
