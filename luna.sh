@@ -210,22 +210,91 @@ compose_copies() {
 # fills in .env values (docker stack deploy reads no .env) into a private file deleted once deployed. Waits until
 # every service runs its new tasks: each replaces itself start-first, and rolls back if the new one is not healthy.
 deploy_stack() {
-    local dir="$1" app="$2" rendered status=0
+    local dir="$1" app="$2" rendered status=0 since
     # The Compose copies of these services (from before Swarm, or a manual docker compose up) give way.
     compose "$dir" rm -sf $(compose_copies "$dir") >/dev/null 2>&1 || true
     rendered="$(mktemp)"
     chmod 600 "$rendered"
     docker compose --project-directory "$dir" -f "$dir/docker-stack.yaml" config | sed '/^name:/d' >"$rendered"
-    docker stack deploy --detach=false --resolve-image never --prune -c "$rendered" "luna_$app" >/dev/null || status=$?
+    since="$(date +%s)"
+    docker stack deploy --detach=true --resolve-image never --prune -c "$rendered" "luna_$app" >/dev/null || status=$?
     rm -f "$rendered"
-    return "$status"
+    ((status == 0)) || return "$status"
+    wait_for_stack "$app" "$since"
+}
+
+# The fields of a container spec that a deploy changes. A task's copy of the spec leaves out some defaults, so
+# the whole spec never matches the service's.
+SPEC_FIELDS='{{json .Image}}{{json .Env}}{{json .Mounts}}{{json .Args}}{{json .Command}}{{json .Healthcheck}}'
+
+# Is this service done updating: no update or rollback running, and its running tasks (as many as it wants)
+# run the current spec, healthy where it has a health check? Prints "failed" when Swarm paused or rolled back an
+# update that started at or after the epoch second $2 (an older one is left from an earlier deploy).
+service_settled() {
+    local svc="$1" since="$2" state began want spec task tasks=0 health
+    IFS='|' read -r state began want spec < <(docker service inspect "$svc" -f \
+        "{{with .UpdateStatus}}{{.State}}|{{with .StartedAt}}{{.Unix}}{{else}}0{{end}}{{else}}|0{{end}}|{{if .Spec.Mode.Replicated}}{{.Spec.Mode.Replicated.Replicas}}{{else}}1{{end}}|{{with .Spec.TaskTemplate.ContainerSpec}}$SPEC_FIELDS{{end}}")
+    case $state in
+        rollback_* | paused) ((began < since)) || { echo failed; return 0; } ;;
+        updating) return 1 ;;
+    esac
+    for task in $(docker service ps -q --filter desired-state=running "$svc"); do
+        [[ $(docker inspect "$task" -f "{{.Status.State}}|{{with .Spec.ContainerSpec}}$SPEC_FIELDS{{end}}") == "running|$spec" ]] \
+            || return 1
+        health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' \
+            "$(docker inspect "$task" -f '{{.Status.ContainerStatus.ContainerID}}')" 2>/dev/null)" || return 1
+        [[ -z $health || $health == healthy ]] || return 1
+        tasks=$((tasks + 1))
+    done
+    ((tasks == want))
+}
+
+# Wait until every service of the stack luna_<app>, deployed at the epoch second $2, is settled, all of them at
+# once (docker stack deploy --detach=false waits one after another, each for its full update monitor time even
+# when nothing changed).
+# A changed service still waits its monitor time, as Swarm keeps it "updating" until then, ready to roll back.
+wait_for_stack() {
+    local app="$1" since="$2" svc result deadline=$((SECONDS + 600)) started=$SECONDS
+    local -A pending=()
+    for svc in $(docker stack services -q "luna_$app"); do
+        pending[$(docker service inspect -f '{{.Spec.Name}}' "$svc")]=1
+    done
+    log "Waiting for Luna ${app^}'s services (${!pending[*]}): a changed one starts its new copy, waits until it" \
+        "is healthy, then is watched for its update monitor time before the old copy stops"
+    while ((${#pending[@]})); do
+        for svc in "${!pending[@]}"; do
+            if result="$(service_settled "$svc" "$since")"; then
+                unset "pending[$svc]"
+                if [[ $result == failed ]]; then
+                    log "$svc did not update and was rolled back; see 'docker service ps $svc'"
+                    return 1
+                fi
+                log "$svc is ready ($((SECONDS - started))s)"
+            fi
+        done
+        ((${#pending[@]})) || break
+        if ((SECONDS > deadline)); then
+            log "Gave up waiting after 10 minutes for: ${!pending[*]}"
+            return 1
+        fi
+        sleep 2
+    done
 }
 
 # Remove an app's stack and wait until its containers are gone.
+# Logs how many containers are left whenever that changes.
 remove_stack() {
-    local app="$1"
+    local app="$1" left last=-1 started=$SECONDS
+    [[ -n $(docker stack services -q "luna_$app" 2>/dev/null) ]] || return 0
+    log "Removing Luna ${app^}'s stack: each container gets its stop grace period (10s by default) to exit"
     docker stack rm "luna_$app" >/dev/null 2>&1 || return 0
-    until [[ -z $(docker ps -aq --filter "label=com.docker.stack.namespace=luna_$app") ]]; do sleep 1; done
+    while :; do
+        left="$(docker ps -aq --filter "label=com.docker.stack.namespace=luna_$app" | wc -l)"
+        ((left)) || break
+        ((left == last)) || log "luna_$app: $left container(s) still stopping ($((SECONDS - started))s)"
+        last=$left
+        sleep 1
+    done
 }
 
 start_sentia() {
@@ -286,6 +355,56 @@ start_host_watchers() {
         || log "Luna ${app^}'s host watchers did not start"
 }
 
+# Pull or build one app's images and start it: deploy its stack (or compose up), then its host watchers.
+start_app() {
+    local app="$1" dir
+    dir="$(app_dir "$app")"
+    log "Starting Luna ${app^}"
+    if [[ $app == vibia ]] && ! start_vibia_speaker_helper; then
+        log "The speaker helper did not start; Vibia plays in the browser only"
+    fi
+    if is_stack "$app"; then
+        if ! { refuse_public_defaults "$dir" "$app" && images "$dir" && deploy_stack "$dir" "$app" \
+               && remove_old_images "$dir"; }; then
+            log "Luna ${app^} did not deploy; see '$0 status ${app}' and 'docker service logs luna_${app}_mcp'"
+            return 1
+        fi
+    elif ! { refuse_public_defaults "$dir" "$app" && images "$dir" && compose "$dir" up -d --wait \
+             && remove_old_images "$dir"; }; then
+        log "Luna ${app^} did not start; see '$0 status ${app}' and its containers' logs"
+        return 1
+    fi
+    start_host_watchers "$dir" "$app"
+}
+
+# Start every app in APPS at once: they only share Sentia, which is already up, so the slowest app sets the time
+# instead of the sum of their health checks and update monitors. Each app's output goes to its own log, printed
+# when the app fails; a line says when each one is up. Failed apps are added to the caller's failed array.
+start_apps_together() {
+    local logs pid app started=$SECONDS
+    local -A app_of=()
+    logs="$(mktemp -d "${TMPDIR:-/tmp}/luna-start.XXXXXX")"
+    log "Starting ${APPS[*]} side by side; each one's output is in $logs/<app>.log"
+    for app in "${APPS[@]}"; do
+        start_app "$app" >"$logs/$app.log" 2>&1 &
+        app_of[$!]=$app
+    done
+    while ((${#app_of[@]})); do
+        local status=0
+        wait -n -p pid "${!app_of[@]}" || status=$?
+        app="${app_of[$pid]}"
+        unset "app_of[$pid]"
+        if ((status == 0)); then
+            log "Luna ${app^} is up ($((SECONDS - started))s)"
+        else
+            log "Luna ${app^} did not start ($((SECONDS - started))s); the end of its log:"
+            tail -n 20 "$logs/$app.log" | sed 's/^/    /'
+            failed+=("$app")
+        fi
+    done
+    ((${#failed[@]})) || rm -rf "$logs"
+}
+
 start() {
     local watch=false names=() app
     while (($#)); do
@@ -305,26 +424,11 @@ start() {
     start_sentia
     # One app that fails to start does not hold up the others; they are named at the end.
     local failed=()
-    for app in "${APPS[@]}"; do
-        log "Starting Luna ${app^}"
-        if [[ $app == vibia ]] && ! start_vibia_speaker_helper; then
-            log "The speaker helper did not start; Vibia plays in the browser only"
-        fi
-        if is_stack "$app"; then
-            if ! { refuse_public_defaults "$(app_dir "$app")" "$app" && images "$(app_dir "$app")" \
-                   && deploy_stack "$(app_dir "$app")" "$app" && remove_old_images "$(app_dir "$app")"; }; then
-                log "Luna ${app^} did not deploy; see '$0 status ${app}' and 'docker service logs luna_${app}_mcp'"
-                failed+=("$app")
-                continue
-            fi
-        elif ! { refuse_public_defaults "$(app_dir "$app")" "$app" && images "$(app_dir "$app")" \
-               && compose "$(app_dir "$app")" up -d --wait && remove_old_images "$(app_dir "$app")"; }; then
-            log "Luna ${app^} did not start; see '$0 status ${app}' and its containers' logs"
-            failed+=("$app")
-            continue
-        fi
-        start_host_watchers "$(app_dir "$app")" "$app"
-    done
+    if ((${#APPS[@]} == 1)); then
+        start_app "${APPS[0]}" || failed+=("${APPS[0]}")
+    else
+        start_apps_together
+    fi
 
     if ((${#failed[@]})); then
         log "Started everything except: ${failed[*]}"
@@ -454,15 +558,36 @@ stop() {
     (($#)) || stop_sentia=true
     for app in "$@"; do [[ ${app,,} == sentia ]] && stop_sentia=true; done
     resolve_apps "$@"
+    # The apps stop side by side (they only share Sentia), then Sentia, which they use.
+    local pid started=$SECONDS
+    local -A app_of=()
     for ((i = ${#APPS[@]} - 1; i >= 0; i--)); do
-        log "Stopping Luna ${APPS[i]^}"
-        if is_stack "${APPS[i]}"; then remove_stack "${APPS[i]}"; fi
-        compose_down "$(app_dir "${APPS[i]}")" --profile host
+        stop_app "${APPS[i]}" &
+        app_of[$!]=${APPS[i]}
+    done
+    while ((${#app_of[@]})); do
+        local status=0
+        wait -n -p pid "${!app_of[@]}" || status=$?
+        app="${app_of[$pid]}"
+        unset "app_of[$pid]"
+        if ((status == 0)); then
+            log "Luna ${app^} is stopped ($((SECONDS - started))s)"
+        else
+            log "Luna ${app^} did not stop cleanly ($((SECONDS - started))s); see '$0 status $app'"
+        fi
     done
     if $stop_sentia; then
         log "Stopping Luna Sentia"
         compose_down "$SENTIA_DIR"
+        log "Luna Sentia is stopped ($((SECONDS - started))s)"
     fi
+}
+
+stop_app() {
+    local app="$1"
+    log "Stopping Luna ${app^}"
+    if is_stack "$app"; then remove_stack "$app"; fi
+    compose_down "$(app_dir "$app")" --profile host
 }
 
 # compose down, skipped when the Compose project has no containers or networks left (a Swarm app's usually has
@@ -474,7 +599,13 @@ compose_down() {
     project="${project,,}"
     [[ -n $(docker ps -aq --filter "label=com.docker.compose.project=$project") ||
         -n $(docker network ls -q --filter "label=com.docker.compose.project=$project") ]] || return 0
-    compose "$dir" "$@" down
+    log "Stopping $project's Compose containers: $(docker ps -a --format '{{.Names}}' \
+        --filter "label=com.docker.compose.project=$project" | paste -sd ' ')"
+    # Plain lines, not progress bars: several apps stop at once.
+    local status=0
+    docker compose --progress plain --project-directory "$dir" -f "$dir/docker-compose.yaml" "$@" down 2>&1 \
+        | { grep --line-buffered -E 'Removed|[Ee]rror' || true; } | sed -u 's/^ */    /' || status=$?
+    return "$status"
 }
 
 status() {
