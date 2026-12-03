@@ -10,10 +10,10 @@
 network the apps share. Start Sentia and any Luna app you clone beside it with one command.
 
 <p align="center">
-  <a href="assets/luna-sentia-showcase.mp4"><img src="assets/luna-sentia-showcase.webp" alt="Signing in, adding a person, hiding an app from everyone but the owner, then the model monitor timing a live Lexia question on the GPU and its history by app" width="900"></a>
+  <a href="assets/luna-sentia-showcase.mp4"><img src="assets/luna-sentia-showcase.webp" alt="Signing in, adding a person, hiding an app from everyone but the owner, approving an assistant, then the model monitor timing a live Lexia question on the GPU and its history by app" width="900"></a>
 </p>
 
-<p align="center"><em>Signing in, adding a person, hiding an app, then the model monitor timing a live question on the
+<p align="center"><em>Signing in, adding a person, hiding an app, approving an assistant, then the model monitor timing a live question on the
 GPU. Select it for the sharper video.</em></p>
 
 ## What it provides
