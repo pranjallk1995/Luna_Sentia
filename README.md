@@ -92,7 +92,7 @@ it. The latest releases:
 
 | App | Latest release |
 | --- | --- |
-| [Luna Sentia](https://github.com/pranjallk1995/Luna_Sentia) | [v2.1.3](https://github.com/pranjallk1995/Luna_Sentia/releases/tag/v2.1.3) |
+| [Luna Sentia](https://github.com/pranjallk1995/Luna_Sentia) | [v2.2.0](https://github.com/pranjallk1995/Luna_Sentia/releases/tag/v2.2.0) |
 | [Luna Eurekia](https://github.com/pranjallk1995/Luna_Eurekia) | Early access: no releases or published images yet; start it with `--build` |
 | [Luna Fiora](https://github.com/pranjallk1995/Luna_Fiora) | Early access: no releases yet, `latest` images from `main` |
 | [Luna Lexia](https://github.com/pranjallk1995/Luna_Lexia) | [v2.5.2](https://github.com/pranjallk1995/Luna_Lexia/releases/tag/v2.5.2) |
