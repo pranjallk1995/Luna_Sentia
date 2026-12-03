@@ -531,15 +531,19 @@ class DeleteAndHideTests(AdminTests):
         user_id = self.add_friend()
         self.client.post("/admin/apps", data={"form": self.form(), "app": "lumia", "hidden": "yes"})
         page = self.client.get("/admin").text
-        self.assertIn("<th>Status</th><th>Change to</th>", page)
-        self.assertIn("Hidden from others", page)
-        self.assertIn("<button>Show to everyone</button>", page)
-        self.assertIn("<button>Hide from others</button>", page)
+        # One switch per app, named for it: off and "Hidden" for Lumia, on and "Shown" for the rest.
+        self.assertRegex(page, "aria-checked='false' aria-label='Show Luna Lumia to others'>Hidden<")
+        self.assertRegex(page, "aria-checked='true' aria-label='Show Luna Eurekia to others'>Shown<")
+        self.assertEqual(page.count("role='switch'"), len(AuthConfig.APPS))
         mine = self.client.get("/session", headers={"X-Luna-Session": self.client.cookies["luna_sso"]}).json()
         self.assertEqual(mine["hidden_apps"], [])
         self.assertEqual(self.store.hidden_from(user_id), ["lumia"])
         self.client.post("/admin/apps", data={"form": self.form(), "app": "lumia", "hidden": "no"})
         self.assertEqual(self.store.hidden_from(user_id), [])
+
+    def test_the_pages_show_the_luna_logo_without_signing_in(self):
+        answer = self.client.get("/logo.png")
+        self.assertEqual((answer.status_code, answer.headers["content-type"]), (200, "image/png"))
 
     def test_only_real_apps_can_be_hidden(self):
         self.sign_in()

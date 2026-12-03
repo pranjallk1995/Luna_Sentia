@@ -25,7 +25,7 @@ from app.admin import admin_routes
 from app.config import LOCAL_HOSTS, AuthConfig
 from app.google import GoogleSignIn
 from app.oauth import OAuthStore, oauth_routes
-from app.pages import form_fields, page
+from app.pages import form_fields, logo, page
 from app.pins import pin_routes
 from app.store import OWNER_ID, SessionStore
 
@@ -73,12 +73,13 @@ class SignOn:
         user = self.current(request)
         if user is None:
             return page(SIGN_IN_TITLE, "You are signed out of every Luna app.")
-        admin = " <a style='color:#a5b4fc' href='/admin'>Manage users</a>" if user["user_id"] == OWNER_ID else ""
+        admin = "<a class='button' href='/admin'>Manage users</a>" if user["user_id"] == OWNER_ID else ""
         return page(
             SIGN_IN_TITLE,
-            f"Signed in to every Luna app as <b>{html.escape(user['email'])}</b>. "
-            f"<a style='color:#a5b4fc' href='/logout'>Sign out everywhere</a>"
-            f" <a style='color:#a5b4fc' href='/pin'>Hidden-items PIN</a>{admin}",
+            f"Signed in to every Luna app as <b>{html.escape(user['email'])}</b>."
+            "<div class='actions' style='justify-content:center;margin-top:18px'>"
+            f"{admin}<a class='button' href='/pin'>Hidden-items PIN</a>"
+            "<a class='button' href='/logout'>Sign out everywhere</a></div>",
         )
 
     async def login(self, request: Request) -> Response:
@@ -98,9 +99,8 @@ class SignOn:
                 "Google sign-in is not set up, so on this machine you sign in as the owner."
                 "<form method='post' action='/login/owner' style='margin-top:1.2rem'>"
                 f"<input type='hidden' name='state' value='{html.escape(state)}'>"
-                "<button style='padding:.6rem 1.2rem;border-radius:.6rem;border:0;background:#f5f5f5;color:#111;"
-                "font:inherit;font-weight:600;cursor:pointer'>Continue as owner</button></form>"
-                "<p style='color:#a3a3a3;font-size:.85rem'>To sign in with Google instead, or from another "
+                "<button class='primary'>Continue as owner</button></form>"
+                "<p class='muted' style='margin-top:14px'>To sign in with Google instead, or from another "
                 "device, set SENTIA_AUTH_GOOGLE_CLIENT_ID, SENTIA_AUTH_GOOGLE_CLIENT_SECRET and "
                 "SENTIA_AUTH_OWNER_EMAIL in Luna_Sentia/.env.</p>",
             )
@@ -205,6 +205,7 @@ class SignOn:
                 Route("/logout", self.logout),
                 Route("/session", self.session),
                 Route("/health", self.health),
+                Route("/logo.png", logo),
                 *oauth_routes(self.config, self.store, self.oauth),
                 *admin_routes(self.config, self.store, self.oauth, self.app_transport),
                 *pin_routes(self.config, self.store),

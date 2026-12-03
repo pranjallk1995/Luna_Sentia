@@ -267,18 +267,21 @@ class OAuthRoutes:
                 "state": state,
             }
         )
-        target = html.escape(urlparse(resource).hostname) if resource else "your Luna apps"
-        button = "padding:.6rem 1.2rem;margin-right:.5rem;border-radius:.4rem;border:0;font-size:1rem"
+        client_name = html.escape(client["client_name"])
+        # The address stays beside the name, since the address is what is being allowed.
+        target = html.escape(urlparse(resource).hostname) if resource else "Your Luna apps"
+        if asked_for in AuthConfig.APPS:
+            target = f"Luna {asked_for.capitalize()}<small>{target}</small>"
         return page(
             "Allow access?",
-            f"<p><b>{html.escape(client['client_name'])}</b> wants to read and change your data in "
-            f"<b>{target}</b>, as <b>{html.escape(user['email'])}</b>.</p>"
-            f"<p>It will return to <code>{html.escape(urlparse(redirect_uri).netloc)}</code>. "
-            "Only allow this if you just added this app yourself.</p>"
+            f"<p><b>{client_name}</b> wants to read and change your Luna data.</p>"
+            f"<dl><dt>Data in</dt><dd>{target}</dd><dt>As</dt><dd>{html.escape(user['email'])}</dd>"
+            f"<dt>Returns to</dt><dd>{html.escape(urlparse(redirect_uri).netloc)}</dd></dl>"
+            "<p class='muted'>Only allow this if you just added this app yourself.</p>"
             "<form method='post' action='/oauth/authorize'>"
             f"<input type='hidden' name='request' value='{html.escape(signed, quote=True)}'>"
-            f"<button style='{button};background:#a5b4fc' name='decision' value='allow'>Allow</button>"
-            f"<button style='{button}' name='decision' value='deny'>Deny</button></form>",
+            "<div class='choices'><button name='decision' value='deny'>Deny</button>"
+            "<button class='primary' name='decision' value='allow'>Allow</button></div></form>",
         )
 
     async def decide(self, request: Request) -> Response:

@@ -52,16 +52,19 @@ async def remove_from_apps(
     return [app for app in done if app]
 
 
-EXPIRED = "This page expired. <a style='color:#a5b4fc' href='/admin'>Reload it</a>."
-TABLE_STYLE = "<style>td,th{padding:.4rem .8rem .4rem 0;text-align:left;border-bottom:1px solid #333}</style>"
+EXPIRED = "This page expired. <a href='/admin'>Reload it</a>."
 
 
-def form(signed: str, action: str, label: str, **fields: str) -> str:
-    hidden = "".join(
+def hidden_fields(signed: str, **fields: str) -> str:
+    return "".join(
         f"<input type='hidden' name='{name}' value='{html.escape(value, quote=True)}'>"
         for name, value in {"form": signed, **fields}.items()
     )
-    return f"<form method='post' action='/admin/{action}' style='display:inline'>{hidden}<button>{label}</button></form> "
+
+
+def form(signed: str, action: str, label: str, style: str = "", **fields: str) -> str:
+    look = f" class='{style}'" if style else ""
+    return f"<form method='post' action='/admin/{action}'>{hidden_fields(signed, **fields)}<button{look}>{label}</button></form>"
 
 
 def user_actions(user: dict, signed: str) -> str:
@@ -69,10 +72,10 @@ def user_actions(user: dict, signed: str) -> str:
     if user["id"] == OWNER_ID:
         return "Owner"
     if user["removing"] is not None:
-        return form(signed, "delete", "Retry delete", user_id=user["id"], confirmed="yes")
+        return form(signed, "delete", "Retry delete", "danger", user_id=user["id"], confirmed="yes")
     switch = "disable" if user["active"] else "enable"
     return form(signed, switch, switch.capitalize(), user_id=user["id"]) + form(
-        signed, "delete", "Delete", user_id=user["id"]
+        signed, "delete", "Delete", "danger", user_id=user["id"]
     )
 
 
@@ -81,14 +84,19 @@ def user_row(user: dict, signed: str) -> str:
     state = "Active" if user["active"] else "Disabled"
     if user["removing"] is not None:
         state = f"Deleting; waiting on {html.escape(', '.join(user['removing']))}"
-    return f"<tr><td>{html.escape(user['email'])}</td><td>{state}</td><td>{seen}</td><td>{user_actions(user, signed)}</td></tr>"
+    return f"<tr><td>{html.escape(user['email'])}</td><td>{state}</td><td>{seen}</td><td><div class='actions'>{user_actions(user, signed)}</div></td></tr>"
 
 
 def app_row(app: str, hidden: bool, signed: str) -> str:
-    status = "Hidden from others" if hidden else "Shown to everyone"
-    label = "Show to everyone" if hidden else "Hide from others"
-    switch = form(signed, "apps", label, app=app, hidden="no" if hidden else "yes")
-    return f"<tr><td>Luna {app.capitalize()}</td><td>{status}</td><td>{switch}</td></tr>"
+    """An app with its switch: on while people other than the owner see it."""
+    name = f"Luna {app.capitalize()}"
+    fields = hidden_fields(signed, app=app, hidden="no" if hidden else "yes")
+    # The #apps survives the redirect back, so the page stays where the switch is.
+    return (
+        f"<div class='app'>{name}<form method='post' action='/admin/apps#apps'>{fields}"
+        f"<button class='switch' role='switch' aria-checked='{'false' if hidden else 'true'}' aria-label='Show {name} to others'>"
+        f"{'Hidden' if hidden else 'Shown'}<i aria-hidden='true'></i></button></form></div>"
+    )
 
 
 class AdminPages:
@@ -118,19 +126,19 @@ class AdminPages:
         signed = self.signer.dumps({"session": token_hash(token)})
         rows = "".join(user_row(user, signed) for user in self.sessions.users())
         add = (
-            "<form method='post' action='/admin/add' style='margin-top:1.5rem'>"
-            f"<input type='hidden' name='form' value='{html.escape(signed, quote=True)}'>"
-            "<label>Google account <input name='email' type='email' required></label> <button>Add user</button></form>"
+            f"<form class='add' method='post' action='/admin/add'>{hidden_fields(signed)}"
+            "<input name='email' type='email' required placeholder='Google account' aria-label='Google account'>"
+            "<button class='primary'>Add user</button></form>"
         )
-        table = "<table><tr><th>Account</th><th>Status</th><th>Last seen</th><th></th></tr>" + rows + "</table>"
+        table = "<div class='scroll'><table><tr><th>Account</th><th>Status</th><th>Last seen</th><th></th></tr>" + rows + "</table></div>"
         hidden = set(self.sessions.hidden_apps())
         app_rows = "".join(app_row(app, app in hidden, signed) for app in AuthConfig.APPS)
         apps = (
-            "<h2>Apps</h2><p>A hidden app disappears from the home page for everyone but you, and its "
+            "<h2 id='apps'>Apps</h2><p class='muted'>A hidden app disappears from the home page for everyone but you, and its "
             "UI and connector refuse them within a minute. Their data stays.</p>"
-            f"<table><tr><th>App</th><th>Status</th><th>Change to</th></tr>{app_rows}</table>"
+            f"<div class='apps'>{app_rows}</div>"
         )
-        return page("Luna users", TABLE_STYLE + table + add + apps)
+        return page("Luna users", table + add + apps, wide=True)
 
     def valid_form(self, request: Request, fields: dict[str, str]) -> bool:
         token = self.owner_session(request)
@@ -168,8 +176,9 @@ class AdminPages:
                 "Delete this person?",
                 f"<p>This permanently deletes <b>{email}</b> and everything they have in every Luna app: "
                 "their data, files, and public links. It cannot be undone.</p>"
-                + form(fields["form"], "delete", "Delete for good", user_id=user_id, confirmed="yes")
-                + "<a style='color:#a5b4fc' href='/admin'>Cancel</a>",
+                + "<div class='actions' style='justify-content:center'><a class='button' href='/admin'>Cancel</a>"
+                + form(fields["form"], "delete", "Delete for good", "danger", user_id=user_id, confirmed="yes")
+                + "</div>",
             )
         pending = self.sessions.start_removal(user_id, AuthConfig.APPS)
         self.oauth.revoke_user(user_id)
@@ -180,7 +189,7 @@ class AdminPages:
                 "Not fully deleted yet",
                 f"{html.escape(target['email'])} can no longer sign in, but these apps did not confirm: "
                 f"<b>{html.escape(', '.join(remaining))}</b>. Their data is still there. Start those apps, then "
-                "<a style='color:#a5b4fc' href='/admin'>retry from the user list</a>.",
+                "<a href='/admin'>retry from the user list</a>.",
                 # Not a 5xx: Cloudflare would show its own error page instead of this one.
                 409,
             )
