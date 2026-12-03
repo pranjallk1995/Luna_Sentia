@@ -38,7 +38,7 @@ if [[ $(basename "$HERE") == Luna_Sentia ]]; then ROOT="$(dirname "$HERE")"; els
 SENTIA_DIR="$ROOT/Luna_Sentia"
 # The usual start order; apps not listed here start after them, alphabetically, and
 # Unia (whose home page links to the others) always starts last.
-KNOWN_ORDER=(visia vita lumia fiora lexia vibia socia)
+KNOWN_ORDER=(visia vita lumia fiora lexia vibia eurekia socia)
 
 usage() {
     # The comment at the top of this file, up to its first line of code.
@@ -134,13 +134,25 @@ images() {
     esac
 }
 
+# Every image a Swarm service runs, or would roll back to; nothing without a swarm.
+service_images() {
+    local ids
+    ids="$(docker service ls -q 2>/dev/null)" || return 0
+    [[ -n $ids ]] || return 0
+    docker service inspect $ids -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}{{with .PreviousSpec}}
+{{.TaskTemplate.ContainerSpec.Image}}{{end}}' 2>/dev/null | sort -u
+}
+
 # After a stack is up, delete the images its new ones replaced: for each image it uses,
 # the untagged leftovers of the same repository and, when the releases were pulled, Luna's
 # other builds of it: older releases (v1.3.1 once v1.3.2 runs), :dev and :latest. With
-# --build, :dev is what runs, so the releases stay. An image a container still uses is kept.
+# --build, :dev is what runs, so the releases stay. An image a container still uses is kept, and so is a pinned
+# build (:dev-<contents>, see pin_dev_images) that a service runs or would roll back to; other pinned builds go.
 remove_old_images() {
-    local dir="$1" image repo tag old
+    local dir="$1" image repo tag old pinned
     [[ $IMAGES == local ]] && return 0
+    # docker rmi untags an image in use when it has another tag, so it cannot be left to refuse these.
+    pinned="$(service_images | tr '\n' ' ')"
     while read -r image; do
         repo="${image%:*}" tag="${image##*:}"
         while read -r old; do
@@ -148,8 +160,9 @@ remove_old_images() {
             log "Removing old image $old"
             docker rmi "$old" >/dev/null 2>&1 || log "Kept $old: a container still uses it"
         done < <(docker images "$repo" --format '{{.Tag}} {{.ID}} {{.Repository}}:{{.Tag}}' | awk -v tag="$tag" \
-            -v luna="$([[ $repo == ghcr.io/pranjallk1995/luna-* && $IMAGES == pull ]] && echo 1)" '
+            -v luna="$([[ $repo == ghcr.io/pranjallk1995/luna-* && $IMAGES == pull ]] && echo 1)" -v pinned=" $pinned" '
                 $1 == "<none>" { print $2; next }
+                $1 ~ /^dev-[0-9a-f]+$/ { if (!index(pinned, " " $3 " ")) print $3; next }
                 luna && $1 != tag && ($1 ~ /^v[0-9]/ || $1 == "dev" || $1 == "latest") { print $3 }')
     done < <(compose "$dir" config --images 2>/dev/null | sort -u)
 }
@@ -206,6 +219,22 @@ compose_copies() {
     comm -12 <(stack_services "$1" | sort) <(compose "$1" config --services 2>/dev/null | sort)
 }
 
+# Swarm replaces a service only when its spec changes, and a rebuilt image named :dev as before changes nothing.
+# So name each :dev image in the rendered stack file $1 after its contents (:dev-<hash>): a new build replaces
+# its services, an identical one leaves them alone, and a rollback has the old build to return to. The hash is
+# of its layers and settings, since the image id is new after every build.
+pin_dev_images() {
+    local rendered="$1" image contents hash
+    while read -r image; do
+        # Not built here: Swarm reports it missing.
+        contents="$(docker image inspect -f '{{json .RootFS.Layers}}{{json .Config}}' "$image" 2>/dev/null)" || continue
+        hash="$(sha256sum <<<"$contents")"
+        hash="${hash:0:12}"
+        docker tag "$image" "$image-$hash" || return 1
+        sed -i "s|^\( *image: \)$image\$|\1$image-$hash|" "$rendered"
+    done < <(sed -n 's/^ *image: \([^ ]*:dev\)$/\1/p' "$rendered" | sort -u)
+}
+
 # Deploy an app's docker-stack.yaml as the stack luna_<app>, with the images images() pulled or built. Compose
 # fills in .env values (docker stack deploy reads no .env) into a private file deleted once deployed. Waits until
 # every service runs its new tasks: each replaces itself start-first, and rolls back if the new one is not healthy.
@@ -217,7 +246,8 @@ deploy_stack() {
     chmod 600 "$rendered"
     docker compose --project-directory "$dir" -f "$dir/docker-stack.yaml" config | sed '/^name:/d' >"$rendered"
     since="$(date +%s)"
-    docker stack deploy --detach=true --resolve-image never --prune -c "$rendered" "luna_$app" >/dev/null || status=$?
+    { pin_dev_images "$rendered" \
+        && docker stack deploy --detach=true --resolve-image never --prune -c "$rendered" "luna_$app" >/dev/null; } || status=$?
     rm -f "$rendered"
     ((status == 0)) || return "$status"
     wait_for_stack "$app" "$since"
