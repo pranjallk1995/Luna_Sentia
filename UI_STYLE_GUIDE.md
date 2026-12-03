@@ -1,7 +1,7 @@
 # Luna UI style guide
 
 The one style guide for every Luna app's interface: Visia, Vita, Lumia, Fiora, Lexia,
-Vibia, and Unia (React), Luna Socia's own pages, and Sentia's model monitor, which use the
+Vibia, Eurekia, and Unia (React), Luna Socia's own pages, and Sentia's model monitor, which use the
 same palette and `lv-` classes. It lives here in Luna Sentia, the hub of the ecosystem, so
 the apps look and behave alike and a change is made once. Each app keeps a
 `UI_STYLE_GUIDE.md` that only points here.
@@ -23,7 +23,7 @@ gateway on port 8501. The browser talks only to the gateway.
 | Settings | `ui/config.py` | Limits and options; the browser app reads them from `/auth/session` and never hard-codes them |
 
 Shared classes use the `lv-` prefix in every app. Rules for one app's own screens
-use its prefix: `lu-` Unia, `ll-` Lumia, `lf-` Fiora, `lx-` Lexia, `vt-` Vita. Vita's
+use its prefix: `lu-` Unia, `ll-` Lumia, `lf-` Fiora, `lx-` Lexia, `le-` Eurekia, `vt-` Vita. Vita's
 charts and calendar keep their descriptive names (`nutrition-card`, `workout-day`).
 
 ## Color palette
@@ -94,6 +94,7 @@ a logo as a `data:` URI.
 | Luna Lumia | 216 x 216 px | `ui/assets/lunalumia_logo.png` |
 | Luna Fiora | 216 x 216 px | `ui/assets/lunafiora_logo.png` |
 | Luna Lexia | 216 x 216 px | `ui/assets/lunalexia_logo.png` |
+| Luna Eurekia | 216 x 216 px | `ui/assets/lunaeurekia_logo.png` |
 
 The logo shows at `5.75rem x 4.5rem` on desktop and `4rem x 3.4rem` on phones, with
 `object-fit: contain`.
@@ -131,6 +132,7 @@ The subtitle always follows the pattern "Private AI-managed …".
 | Luna Fiora | personal finance |
 | Luna Lexia | document storage |
 | Luna Vibia | music library |
+| Luna Eurekia | knowledge library |
 | Luna Unia | home for every Luna app |
 
 ### Right-side controls
@@ -143,6 +145,7 @@ The subtitle always follows the pattern "Private AI-managed …".
 | Luna Fiora | From date, To date, Sign out |
 | Luna Lexia | Grid view, List view, **Upload Docs** (primary), Sign out |
 | Luna Vibia | Grid view, List view, **Upload Tracks** (primary), Sign out |
+| Luna Eurekia | Sign out |
 | Luna Unia | **Check again** (primary), Sign out |
 
 Shared rules:
@@ -236,6 +239,7 @@ becomes a tab bar along the bottom of the screen, with each icon above its label
 | Luna Fiora | Overview, Transactions, EMIs & SIPs, Goals & reminders |
 | Luna Lexia | View Documents, Favorite Documents, Hidden Documents |
 | Luna Vibia | View Tracks, Favorite Tracks, Playlists, Hidden Tracks |
+| Luna Eurekia | All Entries, Chapters, Summaries |
 | Luna Unia | None: a single page (see [Known deviations](#known-deviations)) |
 | Luna Socia | None: one chat screen (see [Known deviations](#known-deviations)) |
 
@@ -588,6 +592,7 @@ guide or deliberately accepted here.
 | Lumia, Fiora | Navbar gap is `.35rem` with a `1rem` bottom margin; selected and hovered labels turn to primary text, without the hover lift. | `.2rem`, `.2rem 0 1.15rem`, muted labels, and `translateY(-1px)`. |
 | Visia, Vibia, Lexia | Navbar uses `grid-template-columns: repeat(3, 1fr)`. | `grid-auto-flow: column`, which fits any number of sections. Harmless with three. |
 | Visia, Vibia, Lexia | In windows 1760px and wider, the page grows to `1720px` and the gallery to four columns, so the header and navbar no longer line up with the other apps at those widths. | `max-width: 1180px`. Accepted, because a gallery wastes most of a wide window at 1180px. |
+| Eurekia | The text of an entry is Source Serif 4 at `1.125rem` (adjustable), in a `46rem` column; its controls, tables and figures stay in Source Code Pro. | Source Code Pro at `.88rem`. Accepted, because entries are read at length. |
 | Vita | In windows 1760px and wider, the page grows to `1720px`, as in Visia, Vibia, and Lexia, with the nutrient tiles in one row and a wider side column. | `max-width: 1180px`. Accepted, because the food log and charts have room to use at that width. |
 | Visia | The content security policy has no `font-src 'self' data:`, so the browser refuses the font's inlined files. | Add it, as Vibia and Lexia have. |
 | Lumia | Deleting a light, room, scheme, or schedule has no confirmation. | Nothing here deletes a stored file, so this is accepted for now. Revisit if mistaken deletes happen. |

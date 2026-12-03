@@ -27,7 +27,7 @@ MODEL_ENDPOINTS = frozenset(
 EMBEDDING_ENDPOINTS = frozenset({"/api/embed", "/api/embeddings", "/v1/embeddings"})
 # Inside JSON a quote in a string is escaped, so these keys only match Ollama's own fields.
 TIMING = re.compile(rb'"(total_duration|load_duration|prompt_eval_count|prompt_eval_duration|eval_count|eval_duration|prompt_tokens|completion_tokens)":\s*(\d+)')
-APP_NAME = re.compile(r"luna[_-]?(visia|vita|lumia|fiora|lexia|vibia|unia|sentia)", re.IGNORECASE)
+APP_NAME = re.compile(r"luna[_-]?(visia|vita|lumia|fiora|lexia|vibia|eurekia|unia|sentia)", re.IGNORECASE)
 NS_PER_MS = 1_000_000
 
 

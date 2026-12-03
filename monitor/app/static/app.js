@@ -87,7 +87,7 @@ const hideTip = () => (tip.hidden = true);
 /* The apps, their names and their colours: one colour per app wherever it appears. */
 
 const APP_NAMES = {
-  visia: "Luna Visia", lexia: "Luna Lexia", vibia: "Luna Vibia", socia: "Luna Socia", fiora: "Luna Fiora", vita: "Luna Vita",
+  visia: "Luna Visia", lexia: "Luna Lexia", vibia: "Luna Vibia", eurekia: "Luna Eurekia", socia: "Luna Socia", fiora: "Luna Fiora", vita: "Luna Vita",
   lumia: "Luna Lumia", unia: "Luna Unia", sentia: "the monitor, reloading it", "model-check": "model checks",
 };
 const appName = (app) => APP_NAMES[app] || app;
@@ -95,11 +95,11 @@ const SHORT_NAMES = { sentia: "Sentia", "model-check": "Checks" };
 const shortName = (app) => SHORT_NAMES[app] || (APP_NAMES[app] ? APP_NAMES[app].replace("Luna ", "") : app);
 const APP_COLORS = {
   socia: "#f472b6", lexia: "#38bdf8", visia: "#a78bfa", vibia: "#fbbf24", vita: "#4ade80",
-  lumia: "#fb923c", fiora: "#2dd4bf", unia: "#e879f9",
+  lumia: "#fb923c", fiora: "#2dd4bf", eurekia: "#f4c86a", unia: "#e879f9",
 };
 const appColor = (app) => APP_COLORS[app] || "#a3a3a3";
 // The Luna apps, in the order the page lists them; the monitor and model checks are not apps.
-const APP_KEYS = ["socia", "visia", "lexia", "vibia", "vita", "fiora", "lumia", "unia"];
+const APP_KEYS = ["socia", "visia", "lexia", "vibia", "vita", "fiora", "lumia", "eurekia", "unia"];
 const appRank = (app) => (APP_KEYS.includes(app) ? APP_KEYS.indexOf(app) : APP_KEYS.length);
 const byApp = (a, b) => appRank(a) - appRank(b) || a.localeCompare(b);
 const RESIDENT_AFTER = 30 * 86400; // Ollama's "keep loaded for good" expires centuries from now.
@@ -118,6 +118,7 @@ const APP_OLLAMA_MODELS = {
   lexia: ["huihui_ai/qwen3-vl-abliterated:8b-instruct", "qwen3-embedding:0.6b"],
   vibia: ["huihui_ai/qwen3-vl-abliterated:8b-instruct"],
   fiora: ["huihui_ai/qwen3-vl-abliterated:8b-instruct"],
+  eurekia: ["qwen3-embedding:0.6b"],
 };
 
 /* The filter: the apps whose calls to show. None picked shows everything. The GPU stays whole: the card is shared. */

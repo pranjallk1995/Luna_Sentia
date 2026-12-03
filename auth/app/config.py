@@ -32,7 +32,7 @@ class AuthConfig:
     OAUTH_CONSENT_SECONDS: ClassVar[int] = 600
     ADMIN_FORM_SECONDS: ClassVar[int] = 3600
     # The apps people use, which the owner can hide; each has a backend on the private network.
-    APPS: ClassVar[tuple[str, ...]] = ("visia", "vita", "lumia", "fiora", "lexia", "vibia")
+    APPS: ClassVar[tuple[str, ...]] = ("visia", "vita", "lumia", "fiora", "lexia", "vibia", "eurekia")
     REMOVE_TIMEOUT_SECONDS: ClassVar[float] = 60.0
     # A fresh clone's defaults: good on this machine only, refused once Sentia is public.
     DEV_SECRET: ClassVar[str] = "lunasentia-dev-auth-secret-localhost-only"

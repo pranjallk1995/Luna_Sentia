@@ -40,7 +40,8 @@ GPU. Select it for the sharper video.</em></p>
 | [Luna Vibia](https://github.com/pranjallk1995/Luna_Vibia) | Music, listened to and searchable; the lights follow it (purple line) |
 | [Luna Lumia](https://github.com/pranjallk1995/Luna_Lumia) | Smart lights and PC RGB |
 | [Luna Fiora](https://github.com/pranjallk1995/Luna_Fiora) | Personal finance (early access); grey dashed lines are planned links |
-| [Luna Socia](https://github.com/pranjallk1995/Luna_Socia) | The owner's chat with Luna, who uses every app's tools (green line) |
+| [Luna Eurekia](https://github.com/pranjallk1995/Luna_Eurekia) | Chapters and summaries of AI conversations, searchable by meaning (early access) |
+| [Luna Socia](https://github.com/pranjallk1995/Luna_Socia) | The owner's chat with Luna, who uses the other apps' tools (green line; Eurekia's not yet) |
 
 Each app (Socia aside) is a React UI plus an MCP server your AI assistant can connect to. Which app uses which model
 is in [Models](https://github.com/pranjallk1995/Luna_Sentia/wiki/Architecture#models).
@@ -76,10 +77,10 @@ refuses a public address that still uses a localhost default. Details are in
 
 Every port is on `127.0.0.1`; a tunnel routes a public hostname to it.
 
-| | Fiora | Lexia | Lumia | Socia | Vibia | Visia | Vita | Unia |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| UI | 18500 | 18501 | 18502 | 18503 | 18504 | 18505 | 18506 | 42069 |
-| MCP | 18000 | 18001 | 18002 | | 18004 | 18005 | 18006 | |
+| | Fiora | Lexia | Lumia | Socia | Vibia | Visia | Vita | Eurekia | Unia |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| UI | 18500 | 18501 | 18502 | 18503 | 18504 | 18505 | 18506 | 18508 | 42069 |
+| MCP | 18000 | 18001 | 18002 | | 18004 | 18005 | 18006 | 18008 | |
 
 Sentia: Adminer 19000, sign-on 19001, model monitor 19002, SonarQube 19003, its MCP server 18003. Every app runs on Docker Swarm and is reached through Sentia's proxy on its usual port; SonarQube analyses each one nightly and on every push. All of them are in
 [Ports](https://github.com/pranjallk1995/Luna_Sentia/wiki/Getting-Started#ports).
@@ -92,6 +93,7 @@ it. The latest releases:
 | App | Latest release |
 | --- | --- |
 | [Luna Sentia](https://github.com/pranjallk1995/Luna_Sentia) | [v2.1.3](https://github.com/pranjallk1995/Luna_Sentia/releases/tag/v2.1.3) |
+| [Luna Eurekia](https://github.com/pranjallk1995/Luna_Eurekia) | Early access: no releases or published images yet; start it with `--build` |
 | [Luna Fiora](https://github.com/pranjallk1995/Luna_Fiora) | Early access: no releases yet, `latest` images from `main` |
 | [Luna Lexia](https://github.com/pranjallk1995/Luna_Lexia) | [v2.5.2](https://github.com/pranjallk1995/Luna_Lexia/releases/tag/v2.5.2) |
 | [Luna Lumia](https://github.com/pranjallk1995/Luna_Lumia) | [v3.3.6](https://github.com/pranjallk1995/Luna_Lumia/releases/tag/v3.3.6) |

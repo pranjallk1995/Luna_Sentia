@@ -466,7 +466,7 @@ class ModelsByAppTests(unittest.TestCase):
 
     ROOT = __import__("pathlib").Path(__file__).resolve().parents[2]
     APPS = {"Socia": "socia", "Visia": "visia", "Lexia": "lexia", "Vibia": "vibia", "Fiora": "fiora",
-            "Vita": "vita", "Lumia": "lumia", "Unia": "unia"}
+            "Vita": "vita", "Lumia": "lumia", "Eurekia": "eurekia", "Unia": "unia"}
 
     def readme_table(self) -> dict[str, set[str]]:
         import re

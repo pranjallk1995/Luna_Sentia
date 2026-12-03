@@ -176,6 +176,7 @@ services:
       LUNASONAR_DB_PASSWORD: ${LUNASONAR_DB_PASSWORD:-lunasonar-dev}
       LUNALEXIA_DB_PASSWORD: ${LUNALEXIA_DB_PASSWORD:-lunalexia-dev}
       LUNAVIBIA_DB_PASSWORD: ${LUNAVIBIA_DB_PASSWORD:-lunavibia-dev}
+      LUNAEUREKIA_DB_PASSWORD: ${LUNAEUREKIA_DB_PASSWORD:-lunaeurekia-dev}
       LUNAMONITOR_DB_PASSWORD: ${LUNAMONITOR_DB_PASSWORD:-lunasentia-dev}
       LUNASOCIA_DB_PASSWORD: ${LUNASOCIA_DB_PASSWORD:-lunasocia-dev}
     networks:
@@ -210,6 +211,7 @@ services:
       LUNAFIORA_API_TOKEN: ${LUNAFIORA_API_TOKEN:-lunafiora-dev-token-for-localhost-only}
       LUNALEXIA_API_TOKEN: ${LUNALEXIA_API_TOKEN:-lunalexia-dev-token-for-localhost-only}
       LUNAVIBIA_API_TOKEN: ${LUNAVIBIA_API_TOKEN:-lunavibia-dev-token-for-localhost-only}
+      LUNAEUREKIA_API_TOKEN: ${LUNAEUREKIA_API_TOKEN:-lunaeurekia-dev-token-for-localhost-only}
       SENTIA_AUTH_SESSION_DAYS: ${SENTIA_AUTH_SESSION_DAYS:-30}
     ports:
       - "127.0.0.1:19001:8000"
@@ -284,6 +286,7 @@ services:
       - "127.0.0.1:18004:18004"
       - "127.0.0.1:18005:18005"
       - "127.0.0.1:18006:18006"
+      - "127.0.0.1:18008:18008"
       - "127.0.0.1:18500:18500"
       - "127.0.0.1:18501:18501"
       - "127.0.0.1:18502:18502"
@@ -291,6 +294,7 @@ services:
       - "127.0.0.1:18504:18504"
       - "127.0.0.1:18505:18505"
       - "127.0.0.1:18506:18506"
+      - "127.0.0.1:18508:18508"
       - "127.0.0.1:42069:42069"
     networks:
       sentia_network:
