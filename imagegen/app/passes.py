@@ -113,6 +113,9 @@ def draw(job: dict) -> None:
     if images:
         width, height, _ = calculate_dimensions(job["resolution"] ** 2, images[-1].size[0] / images[-1].size[1])
         pipeline_module.calculate_dimensions = lambda area, ratio: calculate_dimensions(reference_area(job), ratio)
+    elif job.get("aspect", 1.0) != 1.0:
+        # About resolution x resolution pixels in the asked shape, in the sizes the model takes (multiples of 32).
+        width, height, _ = calculate_dimensions(job["resolution"] ** 2, job["aspect"])
     else:
         width = height = job["resolution"]
     report(stage="loaded", seconds=round(time.time() - start, 1))

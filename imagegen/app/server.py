@@ -4,7 +4,9 @@ Each picture takes the GPU to itself: Ollama's models are unloaded first, then t
 process and the picture drawn in the next (app/passes.py), each giving its memory back when it exits.
 The monitor sees the picture in /status and waits until it is done to load the resident models again.
 
-    POST   /pictures            {"prompt", "references": [base64], "resolution"?, "seed"?} -> 202 {"id"}
+    POST   /pictures            {"prompt", "references": [base64], "resolution"?, "aspect"?, "seed"?} -> 202 {"id"}
+                                 aspect (width / height, 0.25 to 4) shapes a picture without references at about
+                                 resolution x resolution pixels; with references it takes the last one's shape.
     GET    /pictures/{id}       {"status": queued|reading|drawing|done|failed|cancelled, "error", "seconds"}
     GET    /pictures/{id}/image the PNG, once done
     DELETE /pictures/{id}       takes it out of the queue, or stops it
@@ -51,6 +53,7 @@ class Picture:
     references: list[bytes]
     resolution: int
     seed: int
+    aspect: float = 1.0
     status: str = "queued"
     error: str = ""
     created: float = field(default_factory=time.time)
@@ -153,9 +156,10 @@ class Pictures:
         finally:
             self.preparing = False
 
-    def add(self, prompt: str, references: list[bytes], resolution: int, seed: int | None) -> Picture:
+    def add(self, prompt: str, references: list[bytes], resolution: int, seed: int | None,
+            aspect: float = 1.0) -> Picture:
         picture = Picture(uuid.uuid4().hex, prompt, references, resolution,
-                          seed if seed is not None else random.randrange(2**32))
+                          seed if seed is not None else random.randrange(2**32), aspect)
         self.by_id[picture.id] = picture
         self.queue.put_nowait(picture)
         return picture
@@ -191,7 +195,7 @@ class Pictures:
             refs.append(str(path))
         job = folder / "job.json"
         job.write_text(json.dumps({"prompt": picture.prompt, "refs": refs, "resolution": picture.resolution,
-                                   "seed": picture.seed, "read": str(folder / "read.pt"), "out": str(self.image(picture))}))
+                                   "aspect": picture.aspect, "seed": picture.seed, "read": str(folder / "read.pt"), "out": str(self.image(picture))}))
         await self.empty_ollama()
         for stage, status in (("read", "reading"), ("draw", "drawing")):
             if picture.status == "cancelled":
@@ -262,13 +266,14 @@ class ImageServer:
             prompt = str(body["prompt"]).strip()
             references = [base64.b64decode(item, validate=True) for item in body.get("references") or []]
             resolution = int(body.get("resolution") or 1024)
+            aspect = float(body.get("aspect") or 1.0)
             seed = None if body.get("seed") is None else int(body["seed"]) % 2**32
         except (ValueError, KeyError, TypeError, binascii.Error) as error:
             return JSONResponse({"error": f"bad request: {error}"}, status_code=400)
-        if not prompt or len(references) > MAX_REFERENCES or not 256 <= resolution <= 2048:
-            return JSONResponse({"error": f"a prompt, up to {MAX_REFERENCES} references, and a resolution of "
-                                          "256 to 2048 pixels"}, status_code=400)
-        picture = self.pictures.add(prompt, references, resolution, seed)
+        if not prompt or len(references) > MAX_REFERENCES or not 256 <= resolution <= 2048 or not 0.25 <= aspect <= 4:
+            return JSONResponse({"error": f"a prompt, up to {MAX_REFERENCES} references, a resolution of "
+                                          "256 to 2048 pixels, and an aspect of 0.25 to 4"}, status_code=400)
+        picture = self.pictures.add(prompt, references, resolution, seed, aspect)
         return JSONResponse(picture.public(), status_code=202)
 
     async def show(self, request: Request) -> Response:

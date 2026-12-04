@@ -129,6 +129,16 @@ class PicturesTests(unittest.TestCase):
             self.assertEqual(client.post("/pictures", json={"prompt": ""}).status_code, 400)
             self.assertEqual(client.post("/pictures", json={"prompt": "x", "references": ["not base64!"]}).status_code, 400)
             self.assertEqual(client.post("/pictures", json={"prompt": "x", "resolution": 9000}).status_code, 400)
+            self.assertEqual(client.post("/pictures", json={"prompt": "x", "aspect": 9}).status_code, 400)
+
+    def test_a_picture_without_references_takes_the_asked_shape(self):
+        passes = FakePasses()
+        client, _ = self.client(passes)
+        with client:
+            created = client.post("/pictures", json={"prompt": "a dish", "resolution": 1024, "aspect": 1.5})
+            self.assertEqual(created.status_code, 202)
+            wait_for(client, created.json()["id"], "done", "failed")
+            self.assertEqual(passes.jobs[0]["aspect"], 1.5)
 
 
 if __name__ == "__main__":
