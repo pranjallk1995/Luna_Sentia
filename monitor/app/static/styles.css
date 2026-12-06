@@ -218,8 +218,9 @@ code { font-size: 0.95em; color: var(--lv-text); }
 .sm-call-at { color: var(--lv-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sm-call-app { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sm-call-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sm-phasebar { display: flex; height: 0.5rem; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, 0.06); }
-.sm-phasebar i { display: block; height: 100%; }
+/* Phases sit apart, each with its own rounded ends, and a phase that ran at all stays visible. */
+.sm-phasebar { display: flex; gap: 2px; height: 0.5rem; }
+.sm-phasebar i { display: block; flex: 0 1 auto; min-width: 3px; height: 100%; border-radius: 2px; }
 .sm-seg-run-bar { background: repeating-linear-gradient(90deg, var(--sm-line) 0 3px, transparent 3px 6px); opacity: 0.4; }
 .sm-seg-wait-bar { background: var(--sm-wait); }
 .sm-seg-fail-bar { background: var(--sm-bad); }

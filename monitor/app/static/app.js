@@ -422,7 +422,11 @@ function phaseBar(call) {
     return `<span class="sm-phasebar" aria-hidden="true"><i class="sm-seg-${kind}-bar" style="width:100%"></i></span>`;
   }
   const whole = Object.values(split).reduce((a, b) => a + b, 0) || 1;
-  return `<span class="sm-phasebar" aria-hidden="true">${PHASES.map(([key]) => `<i class="sm-${key}" style="width:${((split[key] / whole) * 100).toFixed(1)}%"></i>`).join("")}</span>`;
+  // Phases under 1% of the call are left out; the rest share the bar's width less its gaps.
+  const shown = PHASES.filter(([key]) => split[key] / whole >= 0.01);
+  const gaps = (shown.length - 1) * 2;
+  return `<span class="sm-phasebar" aria-hidden="true">${shown.map(([key]) =>
+    `<i class="sm-${key}" style="width:calc((100% - ${gaps}px) * ${(split[key] / whole).toFixed(4)})"></i>`).join("")}</span>`;
 }
 const OUTCOME_CLASS = { ok: "good", running: "run", cancelled: "warn" };
 
