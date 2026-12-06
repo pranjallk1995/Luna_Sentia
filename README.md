@@ -39,7 +39,7 @@ network the apps share. Start Sentia and any Luna app you clone beside it with o
 | [Luna Vibia](https://github.com/pranjallk1995/Luna_Vibia) | Music, listened to and searchable; the lights follow it (purple line) |
 | [Luna Lumia](https://github.com/pranjallk1995/Luna_Lumia) | Smart lights and PC RGB |
 | [Luna Fiora](https://github.com/pranjallk1995/Luna_Fiora) | Personal finance (early access); grey dashed lines are planned links |
-| [Luna Eurekia](https://github.com/pranjallk1995/Luna_Eurekia) | Chapters and summaries of AI conversations, searchable by meaning (early access) |
+| [Luna Eurekia](https://github.com/pranjallk1995/Luna_Eurekia) | Chapters and summaries of AI conversations, searchable by meaning |
 | [Luna Socia](https://github.com/pranjallk1995/Luna_Socia) | The owner's chat with Luna, who uses the other apps' tools (green line; Eurekia's not yet) |
 
 Each app (Socia aside) is a React UI plus an MCP server your AI assistant can connect to. Which app uses which model
