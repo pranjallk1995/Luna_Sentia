@@ -3,7 +3,8 @@
 #
 #   ./luna.sh start [--watch] [--build | --no-pull] [APP...]   start Sentia, then the apps
 #   ./luna.sh stop [APP...]                                    stop the apps, then Sentia
-#   ./luna.sh status [APP...]                                  show each stack's containers
+#   ./luna.sh status [APP...]                                  show each stack's version (running, and the latest
+#                                                              release on GitHub) and its containers
 #   ./luna.sh sonar [APP...]                                   scan the apps' code into SonarQube now
 #
 # An app with a docker-stack.yaml runs on Docker Swarm instead of Compose: start sets up a swarm on this machine
@@ -638,11 +639,48 @@ compose_down() {
     return "$status"
 }
 
+# The versions of an app's images that run now (from its running containers), such as "v2.3.1" or "dev".
+running_versions() {
+    docker ps --format '{{.Image}}' | sed -n "s#^.*/luna-$1-[^:]*:##p" | sort -uV | paste -sd ' ' -
+}
+
+# The app's latest GitHub Release, such as "v2.3.1", from the repository its folder was cloned from (github.com only).
+# Prints nothing when GitHub cannot be reached, and "none" when the repository has no release yet.
+latest_release() {
+    local url repo answer
+    url="$(git -C "$(app_dir "$1")" remote get-url origin 2>/dev/null)" || return 0
+    repo="$(sed -nE 's#^(https://|git@)github\.com[:/]([^/]+/[^/]+)$#\2#p' <<<"${url%.git}")"
+    [[ $repo ]] || return 0
+    answer="$(curl -sS --max-time 5 -w '\n%{http_code}' "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null)" || return 0
+    case "${answer##*$'\n'}" in
+        200) sed -nE 's/^ *"tag_name": *"([^"]*)".*/\1/p' <<<"$answer" | head -n 1 ;;
+        404) echo none ;;
+    esac
+}
+
+# One line per app: the version running here and the latest release on GitHub, and how to update when they differ.
+version_line() {
+    local running latest note=""
+    running="$(running_versions "$1")"
+    latest="$(latest_release "$1")"
+    if [[ -z $latest ]]; then
+        note=" (GitHub not reachable)"
+    elif [[ $latest == none ]]; then
+        latest="no releases yet"
+    elif [[ $running == dev ]]; then
+        note=" (a local :dev build)"
+    elif [[ $running && $running != "$latest" ]]; then
+        note=" (update: '$0 start $1')"
+    fi
+    printf '  Running: %s · Latest on GitHub: %s%s\n' "${running:-not running}" "${latest:-unknown}" "$note"
+}
+
 status() {
     local app
     resolve_apps "$@"
     for app in sentia "${APPS[@]}"; do
         log "Luna ${app^}"
+        version_line "$app"
         compose "$(app_dir "$app")" --profile host ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
         if [[ $app != sentia ]] && is_stack "$app"; then
             docker service ls --filter "label=com.docker.stack.namespace=luna_$app" --format 'table {{.Name}}\t{{.Replicas}}\t{{.Image}}'

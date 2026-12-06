@@ -65,7 +65,7 @@ and sign in as the owner with one click. The default model needs an NVIDIA GPU w
 | Start only some apps | `./Luna_Sentia/luna.sh start visia vita` |
 | Run your local code changes | `./Luna_Sentia/luna.sh start --build` |
 | Sync source changes into the running apps | `./Luna_Sentia/luna.sh start --watch` |
-| See or stop the containers | `./Luna_Sentia/luna.sh status [app]`, `./Luna_Sentia/luna.sh stop [app]` |
+| See versions (running here, and the latest release on GitHub) or stop the containers | `./Luna_Sentia/luna.sh status [app]`, `./Luna_Sentia/luna.sh stop [app]` |
 | Update to newer releases | `git pull` in each folder, then `start` again |
 
 Before giving Luna a public address, set each stack's secrets in its `.env` (see each `.env.example`); `start`
