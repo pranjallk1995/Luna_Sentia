@@ -82,7 +82,7 @@ def page(title: str, message: str, status: int = 200, wide: bool = False) -> HTM
     )
 
 
-async def logo(request: Request) -> Response:
+async def logo(_: Request) -> Response:
     return FileResponse(LOGO, headers={"Cache-Control": "public, max-age=86400"})
 
 

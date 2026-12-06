@@ -103,11 +103,12 @@ revoke() {
     curl -fs -u "admin:$PASSWORD" -X POST "$HOST/api/user_tokens/revoke" --data-urlencode "name=$TOKEN_NAME" >/dev/null || true
 }
 
-# Every Luna_<App> folder that is a git repository, as short names (sentia, visia, ...).
+# Every Luna_<App> folder that is a git repository, as short names (sentia, visia, ...). A wiki clone beside its
+# app (Luna_Eurekia.wiki) is not an app.
 all_apps() {
     local dir
     for dir in "$REPOS"/Luna_*/; do
-        [[ -d $dir/.git ]] && basename "$dir" | sed 's/^Luna_//' | tr '[:upper:]' '[:lower:]'
+        [[ -d $dir/.git && $(basename "$dir") != *.* ]] && basename "$dir" | sed 's/^Luna_//' | tr '[:upper:]' '[:lower:]'
     done
 }
 
