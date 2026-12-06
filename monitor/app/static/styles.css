@@ -102,7 +102,7 @@ code { font-size: 0.95em; color: var(--lv-text); }
 .sm-card { min-width: 0; padding: 0.9rem 1rem; border: 1px solid var(--lv-border); border-radius: 12px; background: var(--lv-surface); }
 .sm-card h2 { margin: 0; font-size: 0.95rem; font-weight: 650; }
 .sm-card-head { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: baseline; justify-content: space-between; margin-bottom: 0.7rem; }
-/* The calls and their lanes on the left, the verdict beside them; stacked on narrow screens. */
+/* The calls and their lanes on the left, the totals beside them; stacked on narrow screens. */
 .sm-split { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
 .sm-main { flex: 999 1 34rem; min-width: 0; display: grid; gap: 1rem; }
 .sm-side { flex: 1 1 19rem; min-width: 0; display: grid; gap: 1rem; }
@@ -157,9 +157,10 @@ code { font-size: 0.95em; color: var(--lv-text); }
 .sm-block-name { flex: 1; min-width: 0; display: grid; }
 .sm-block-name strong { font-size: 0.8rem; font-weight: 600; overflow-wrap: anywhere; }
 .sm-block-name span, .sm-block-size span { color: var(--lv-muted); font-size: var(--luna-text-small); }
-.sm-block-size { display: grid; justify-items: end; text-align: right; }
+/* The state text wraps ("unloads in 1 min if idle"), so a long model name keeps most of the block. */
+.sm-block-size { flex: 0 1 auto; max-width: 42%; display: grid; justify-items: end; text-align: right; }
 .sm-block-size strong { font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
-.sm-block-size .sm-busy { color: var(--sm-load); }
+.sm-block-size .sm-working { color: var(--sm-load); }
 
 /* Not loaded now: a row per place a model runs, its models as chips. */
 .sm-idle-title { margin: 0 0 0.4rem; font-size: 0.8rem; font-weight: 600; }
@@ -177,22 +178,6 @@ code { font-size: 0.95em; color: var(--lv-text); }
 .sm-idle li b { color: var(--lv-muted); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) { .sm-idle-row { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; } }
 
-/* Verdict */
-.sm-verdict { display: grid; gap: 0.75rem; }
-.sm-verdict-head { display: grid; gap: 0.15rem; }
-.sm-verdict-head strong { font-size: 1.05rem; font-weight: 650; }
-.sm-meter-lean { display: grid; gap: 0.25rem; }
-.sm-meter-track { position: relative; height: 0.6rem; border-radius: 999px; background: linear-gradient(90deg, var(--sm-good), #3a3a3a 50%, var(--sm-warn)); }
-.sm-meter-track i { position: absolute; top: -0.2rem; width: 0.25rem; height: 1rem; margin-left: -0.125rem; border-radius: 2px; background: var(--lv-text); box-shadow: 0 0 0 2px #111; }
-.sm-meter-ends { display: flex; justify-content: space-between; color: var(--lv-muted); font-size: 0.68rem; }
-.sm-finding { display: grid; gap: 0.15rem; padding: 0.6rem 0.7rem; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 0.6rem; }
-.sm-finding-top { display: flex; gap: 0.5rem; align-items: baseline; justify-content: space-between; font-size: var(--luna-text-small); }
-.sm-finding b { color: var(--lv-text); font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.sm-finding p { margin: 0; color: var(--lv-muted); font-size: var(--luna-text-small); }
-.sm-lean { display: inline-flex; gap: 0.3rem; align-items: center; color: #c8c8c8; white-space: nowrap; }
-.sm-lean::before { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #6b6b6b; }
-.sm-lean.vllm::before { background: var(--sm-warn); }
-.sm-lean.ollama::before { background: var(--sm-good); }
 .sm-facts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 0.9rem; margin: 0; }
 .sm-facts-grid dt, .sm-call-facts dt { color: var(--lv-muted); font-size: 0.68rem; }
 .sm-facts-grid dd { margin: 0; font-size: 0.92rem; font-weight: 600; font-variant-numeric: tabular-nums; }

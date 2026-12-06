@@ -71,8 +71,7 @@
           <div class="sm-calls" id="live-calls"></div>
         </section>
       </div>
-      <aside class="sm-side" aria-label="Verdict">
-        <section class="sm-card sm-verdict" id="live-verdict"></section>
+      <aside class="sm-side" aria-label="Totals">
         <section class="sm-card" id="live-totals"></section>
       </aside>
     </div>
@@ -106,7 +105,6 @@
         </section>
       </div>
       <aside class="sm-side">
-        <section class="sm-card sm-verdict" id="history-verdict"></section>
         <section class="sm-card" aria-labelledby="events-title">
           <div class="sm-card-head"><h2 id="events-title">Loads and unloads</h2></div>
           <div id="history-events"></div>
@@ -126,7 +124,7 @@
       <p>Ollama reports its own timings at the end of each reply. The monitor adds the wall time it measured itself, and splits every call into four parts:</p>
       <dl class="sm-terms">
         <dt><i class="sm-swatch sm-wait"></i>Waiting</dt>
-        <dd>Wall time Ollama did not spend on this request: queued behind another request for the same model (Ollama runs Qwen3-VL one request at a time), plus decoding the request and preparing images. <b>This is the part vLLM's batching removes.</b></dd>
+        <dd>Wall time Ollama did not spend on this request: queued behind another request for the same model (Ollama runs Qwen3-VL one request at a time), plus decoding the request and preparing images.</dd>
         <dt><i class="sm-swatch sm-load"></i>Loading</dt>
         <dd>Getting the model ready. Near zero when it is already in VRAM; seconds when Ollama had to load it, after it was unloaded for being idle or to make room.</dd>
         <dt><i class="sm-swatch sm-read"></i>Reading input</dt>
@@ -137,7 +135,7 @@
     </section>
     <section class="sm-card">
       <h2>Models outside Ollama</h2>
-      <p>Four apps run models of their own, inside their backend, on the same GPU. Their work never passes through the monitor, so it is missing from the call lanes and the verdict; each app counts it instead, and <b>What is on the GPU</b> asks them every ten seconds. The bar splits the card's memory into Ollama's models, the image model while it makes a picture, each app's own models, and everything else (CUDA contexts and Windows, which WSL cannot split by process). Click a block or its card to pick it out. The line under the cards lists the models not loaded now with their size: Ollama's and the image model's on disk, Socia's measured as they load, and Visia's, Lexia's and Vibia's as last seen loaded since the monitor started.</p>
+      <p>Four apps run models of their own, inside their backend, on the same GPU. Their work never passes through the monitor, so it is missing from the call lanes; each app counts it instead, and <b>What is on the GPU</b> asks them every ten seconds. The bar splits the card's memory into Ollama's models, the image model while it makes a picture, each app's own models, and everything else (CUDA contexts and Windows, which WSL cannot split by process). Click a block or its card to pick it out. The line under the cards lists the models not loaded now with their size: Ollama's and the image model's on disk, Socia's measured as they load, and Visia's, Lexia's and Vibia's as last seen loaded since the monitor started.</p>
       <dl class="sm-terms">
         <dt>Luna Visia: SigLIP 2</dt>
         <dd>Turns every image, and every search, into an embedding for meaning search. GPU only; it loads on the first image or search and stays loaded.</dd>
@@ -164,16 +162,6 @@
         <dt>Power, temperature, and clocks</dt>
         <dd>Power rises with how hard the GPU works. A hot GPU (above about 83 °C) lowers its clocks, which slows every request; the SM clock is the core speed.</dd>
       </dl>
-    </section>
-    <section class="sm-card">
-      <h2>Reading the pattern to decide on vLLM</h2>
-      <p>vLLM is faster than Ollama mainly when several requests run at once, because it batches them. It also keeps a fixed share of VRAM reserved while it runs. So the decision rests on two questions the monitor answers:</p>
-      <ol>
-        <li><b>Do requests overlap?</b> Look at the lanes: calls in different lanes at the same moment, long grey waiting segments, and waiting requests above zero in the Now row. If imports in Lexia, Fiora, Visia, and Vibia often run at the same time, batching has work to do. If bars sit end to end with gaps between them, it does not.</li>
-        <li><b>Is there room?</b> The least free VRAM during real use must leave space for vLLM's reservation on top of SigLIP, Docling, and CLAP. Under about 2 GB free, vLLM would starve the other models.</li>
-      </ol>
-      <p>The verdict beside the calls weighs both with simple rules of thumb: its meter leans toward whichever side more findings point to. Leave the monitor running through a few real Drive and Gmail imports, ideally two apps at once, then compare the 24-hour and 7-day views.</p>
-      <p>Per-request speed matters too: <b>output tokens per second</b> on a single request is the baseline vLLM would have to beat when nothing overlaps.</p>
     </section>
   </section>
   <footer class="lv-footer">__BRAND__</footer>

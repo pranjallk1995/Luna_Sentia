@@ -9,7 +9,6 @@ const PHASES = [
   ["read", "Reading input"],
   ["write", "Writing output"],
 ];
-const LEANINGS = { vllm: "vLLM", ollama: "Ollama", neutral: "Neutral" };
 const CALL_ROWS = 25;
 
 const esc = (value) =>
@@ -292,7 +291,7 @@ function drawGpu(now, calls) {
   put(document.getElementById("gpu-blocks"), blocks.length ? blocks.map((b) => `<button type="button" class="sm-block${dim(b)}" data-block="${esc(b.key)}" aria-pressed="${picked === b.key}">
       <i style="--fill:${b.color}" class="${b.faded ? "sm-faded" : ""}" aria-hidden="true"></i>
       <span class="sm-block-name"><strong>${esc(b.name)}</strong><span>${esc(b.where)}</span></span>
-      <span class="sm-block-size"><strong>${b.mb ? gb(b.mb) : b.device && /CPU/.test(b.device) ? "CPU" : "–"}</strong><span class="${b.busy ? "sm-busy" : ""}">${esc(b.state)}</span></span>
+      <span class="sm-block-size"><strong>${b.mb ? gb(b.mb) : b.device && /CPU/.test(b.device) ? "CPU" : "–"}</strong><span class="${b.busy ? "sm-working" : ""}">${esc(b.state)}</span></span>
     </button>`).join("") : `<p class="sm-empty">No model is loaded. Ollama loads one on the next call, which adds loading time to it.</p>`);
   // Not loaded now: one row per place a model runs, its models as chips with their size.
   const groups = new Map();
@@ -450,30 +449,6 @@ function drawCalls(container, calls) {
   }).join(""));
 }
 
-/* The verdict: a meter leaning to Ollama or vLLM, and the findings behind it. */
-
-function drawVerdict(container, signals, scope) {
-  if (!signals) {
-    put(container, `<p class="sm-empty">Measuring…</p>`);
-    return;
-  }
-  const value = (f) => (f.key === "headroom" ? gb(f.value) : pct(f.value));
-  const toVllm = signals.findings.filter((f) => f.leaning === "vllm").length;
-  const toOllama = signals.findings.filter((f) => f.leaning === "ollama").length;
-  const lean = Math.min(Math.max(50 + (50 * (toVllm - toOllama)) / Math.max(signals.findings.length, 1), 4), 96);
-  const cut = signals.verdict.search(/[:.] /);
-  const headline = cut > 0 ? signals.verdict.slice(0, cut) : signals.verdict;
-  const reason = cut > 0 ? signals.verdict.slice(cut + 2) : "";
-  put(container, `
-    <div class="sm-verdict-head"><span class="sm-note">Should you switch to vLLM?</span><strong>${esc(headline)}</strong>${reason ? `<span class="sm-note">${esc(reason)}</span>` : ""}</div>
-    ${signals.findings.length ? `<div class="sm-meter-lean" role="img" aria-label="${esc(`${plural(toVllm, "finding")} point to vLLM, ${toOllama} to Ollama`)}">
-      <div class="sm-meter-track"><i style="left:${lean.toFixed(1)}%"></i></div><div class="sm-meter-ends"><span>Ollama</span><span>vLLM</span></div></div>` : ""}
-    ${signals.findings.map((f) => `<div class="sm-finding">
-      <div class="sm-finding-top"><span>${esc(f.label)}</span><span class="sm-lean ${esc(f.leaning)}">${esc(LEANINGS[f.leaning] || f.leaning)}</span></div>
-      <b>${value(f)}</b><p>${esc(f.note)}</p></div>`).join("")}
-    <p class="sm-note">${esc(scope)} · <button type="button" class="sm-link" data-section="guide">how these rules of thumb work</button></p>`);
-}
-
 function drawTotals(container, signals, title) {
   if (!signals) return put(container, "");
   const facts = [
@@ -542,8 +517,6 @@ function drawLive() {
   drawTimeline(document.getElementById("live-timeline"), shown, { start, end: now, now });
   drawCalls(document.getElementById("live-calls"), shown);
   document.getElementById("live-calls-note").textContent = `The last ${Math.min(shown.length, CALL_ROWS)} of ${num(shown.length)}${filtering() ? " chosen" : ""} kept in memory · click one for its numbers`;
-  const scope = filtering() ? "The chosen apps' calls in the last few minutes, from memory" : "Calls in the last few minutes, from memory";
-  drawVerdict(document.getElementById("live-verdict"), live.signals, scope);
   drawTotals(document.getElementById("live-totals"), live.signals, "In the last few minutes");
   const problems = [live.gpu.problem, live.engineProblem].filter(Boolean);
   const alert = document.getElementById("live-problem");
@@ -615,12 +588,11 @@ function drawHistory() {
   for (const g of data.groups || []) counted.set(g.app, (counted.get(g.app) || 0) + g.calls);
   drawApps(counted, [...counted.values()].reduce((a, b) => a + b, 0));
   const range = data.end - data.start;
-  const shown = data.calls.length < data.calls_total ? ` · verdict from the latest ${num(data.calls.length)} of ${num(data.calls_total)} calls` : "";
+  const shown = data.calls.length < data.calls_total ? ` · figures from the latest ${num(data.calls.length)} of ${num(data.calls_total)} calls` : "";
   document.getElementById("history-note").textContent = `From the monitor's database · the last ${RANGE_LABELS[past.range] || span(range)}${shown}`;
   drawHistoryTotals(data, range);
   drawBusy(data);
   drawAppCalls(document.getElementById("history-apps"), data.groups || []);
-  drawVerdict(document.getElementById("history-verdict"), data.signals, filtering() ? "The chosen apps' calls in this range" : "This range");
   drawEvents(document.getElementById("history-events"), data.events || []);
 }
 
