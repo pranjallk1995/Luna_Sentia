@@ -91,7 +91,7 @@ it. The latest releases:
 
 | App | Latest release |
 | --- | --- |
-| [Luna Sentia](https://github.com/pranjallk1995/Luna_Sentia) | [v2.3.1](https://github.com/pranjallk1995/Luna_Sentia/releases/tag/v2.3.1) |
+| [Luna Sentia](https://github.com/pranjallk1995/Luna_Sentia) | [v2.3.2](https://github.com/pranjallk1995/Luna_Sentia/releases/tag/v2.3.2) |
 | [Luna Eurekia](https://github.com/pranjallk1995/Luna_Eurekia) | [v1.1.1](https://github.com/pranjallk1995/Luna_Eurekia/releases/tag/v1.1.1) |
 | [Luna Fiora](https://github.com/pranjallk1995/Luna_Fiora) | Early access: no releases yet, `latest` images from `main` |
 | [Luna Lexia](https://github.com/pranjallk1995/Luna_Lexia) | [v2.5.3](https://github.com/pranjallk1995/Luna_Lexia/releases/tag/v2.5.3) |
