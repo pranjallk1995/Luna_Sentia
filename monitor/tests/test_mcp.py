@@ -3,12 +3,14 @@
 import asyncio
 import json
 import unittest
+from pathlib import Path
 
 import httpx
 from starlette.testclient import TestClient
 
 from app.config import MonitorConfig
 from app.live import LiveState
+from app import mcp_server
 from app.mcp_server import MonitorTools, OwnerTokenVerifier, create_mcp, window
 
 RESOURCE = "https://sentia-mcp.example.com/mcp"
@@ -157,9 +159,27 @@ class ServerTests(unittest.TestCase):
         with self.client() as client:
             listed = self.call(client, "owner-token", "tools/list").json()["result"]["tools"]
             self.assertEqual({tool["name"] for tool in listed},
-                             {"get_gpu_status", "get_gpu_history", "list_model_calls", "get_model_usage", "get_storage", "get_ui_link"})
+                             {"get_gpu_status", "get_gpu_history", "list_model_calls", "get_model_usage", "get_storage", "get_ui_link",
+                              "get_showcase_video"})
             reply = self.call(client, "owner-token", "tools/call", {"name": "get_gpu_status", "arguments": {}}).json()
             self.assertEqual(reply["result"]["structuredContent"]["now"]["gpu_util"], 40.0)
+
+    def showcase(self, client, **arguments) -> dict:
+        return self.call(client, "owner-token", "tools/call", {"name": "get_showcase_video", "arguments": arguments}).json()["result"]
+
+    def test_links_each_apps_showcase_video_in_the_monitors_static_files(self):
+        with self.client() as client:
+            vita = self.showcase(client, app="Luna Vita")["structuredContent"]
+            listed = self.showcase(client)["structuredContent"]["videos"]
+            unknown = self.showcase(client, app="nope")
+            fiora = self.showcase(client, app="fiora")
+        self.assertEqual(vita, {"app": "Luna Vita", "url": "https://monitor.example.com/static/showcase/luna-vita-showcase.mp4"})
+        self.assertEqual({video["app"] for video in listed}, {
+            "Luna Eurekia", "Luna Lexia", "Luna Lumia", "Luna Sentia", "Luna Socia", "Luna Unia", "Luna Vibia", "Luna Visia", "Luna Vita"})
+        self.assertTrue(unknown["isError"])
+        self.assertIn("no showcase video", fiora["content"][0]["text"])
+        for video in listed:
+            self.assertTrue((mcp_server.SHOWCASE_DIR / video["url"].rsplit("/", 1)[1]).is_file())
 
     def test_shows_sentias_icons_without_sign_in(self):
         with self.client() as client:

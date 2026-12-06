@@ -40,6 +40,10 @@ TOKEN_CACHE_ENTRIES = 64
 # The live window the status averages over.
 RECENT_SECONDS = 60
 MAX_CALLS = 500
+# Every Luna app's showcase video ships in the monitor image, in its page's static files,
+# so the apps without an MCP server (Socia, Unia) have a link too.
+SHOWCASE_DIR = Path(__file__).parent / "static" / "showcase"
+SHOWCASE_APPS = ("eurekia", "fiora", "lexia", "lumia", "sentia", "socia", "unia", "vibia", "visia", "vita")
 # Sentia's logo for MCP clients, like every Luna app's server: white on transparent, each
 # file under 10 KB. Listed by public URL (claude.ai only shows icons it can load), then
 # the two small ones inline for clients that cannot reach the public address.
@@ -354,5 +358,25 @@ def create_mcp(config: MonitorConfig, live: LiveState, store: MonitorStore | Non
     def get_ui_link() -> dict[str, str]:
         """The link to the model monitor's page, with live charts of all of this. The owner signs in there."""
         return {"app": "Luna Sentia model monitor", "url": config.public_url}
+
+    @mcp.tool()
+    def get_showcase_video(app: str = "") -> dict[str, Any]:
+        """Links to the Luna apps' showcase videos, short tours of what each app does; they play in a browser
+        without signing in. Give one when the owner asks what an app does, how it looks, or for a demo.
+        app: one of eurekia, fiora, lexia, lumia, sentia, socia, unia, vibia, visia or vita (with or without
+        "Luna "); blank lists every app that has a video."""
+        wanted = app.strip().lower().removeprefix("luna").strip(" _-")
+        if wanted and wanted not in SHOWCASE_APPS:
+            raise ValueError(f"No Luna app is called {app!r}; the apps are {', '.join(SHOWCASE_APPS)}.")
+        videos = {
+            name: f"{config.public_url}/static/showcase/luna-{name}-showcase.mp4"
+            for name in SHOWCASE_APPS
+            if (SHOWCASE_DIR / f"luna-{name}-showcase.mp4").is_file()
+        }
+        if not wanted:
+            return {"videos": [{"app": f"Luna {name.title()}", "url": url} for name, url in videos.items()]}
+        if wanted not in videos:
+            raise ValueError(f"Luna {wanted.title()} has no showcase video yet.")
+        return {"app": f"Luna {wanted.title()}", "url": videos[wanted]}
 
     return mcp

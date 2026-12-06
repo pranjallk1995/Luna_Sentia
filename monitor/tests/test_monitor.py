@@ -185,6 +185,12 @@ class PageTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("Luna Sentia", page.text)
 
+    def test_plays_the_showcase_videos_to_anyone(self):
+        video = self.client().get("/static/showcase/luna-unia-showcase.mp4", headers={"Range": "bytes=0-9"})
+        self.assertEqual(video.status_code, 206)
+        self.assertEqual(video.headers["content-type"], "video/mp4")
+        self.assertEqual(len(video.content), 10)
+
     def test_says_when_there_is_no_database(self):
         self.assertEqual(self.client("owner-token").get("/api/history").status_code, 503)
 
