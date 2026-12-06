@@ -21,7 +21,7 @@ import binascii
 import json
 import logging
 import os
-import random
+import secrets
 import shutil
 import sys
 import time
@@ -159,7 +159,7 @@ class Pictures:
     def add(self, prompt: str, references: list[bytes], resolution: int, seed: int | None,
             aspect: float = 1.0) -> Picture:
         picture = Picture(uuid.uuid4().hex, prompt, references, resolution,
-                          seed if seed is not None else random.randrange(2**32), aspect)
+                          seed if seed is not None else secrets.randbelow(2**32), aspect)
         self.by_id[picture.id] = picture
         self.queue.put_nowait(picture)
         return picture

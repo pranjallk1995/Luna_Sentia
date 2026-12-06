@@ -43,7 +43,7 @@ class LocalImageModel:
         self.resolution = resolution
         self.timeout_seconds = timeout_seconds
         self.poll_seconds = poll_seconds
-        self.client = httpx.Client(base_url=self.url or "http://unset.invalid", transport=transport,
+        self.client = httpx.Client(base_url=self.url or "https://unset.invalid", transport=transport,
                                    timeout=httpx.Timeout(30.0, connect=5.0))
 
     def availability(self) -> dict[str, Any]:
