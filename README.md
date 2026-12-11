@@ -3,10 +3,11 @@
 ![Docker required](https://img.shields.io/badge/Docker-required-2496ED?logo=docker&logoColor=white)
 ![Ollama included](https://img.shields.io/badge/Ollama-included-111111?logo=ollama&logoColor=white)
 ![PostgreSQL included](https://img.shields.io/badge/PostgreSQL-included-4169E1?logo=postgresql&logoColor=white)
+![Neo4j included](https://img.shields.io/badge/Neo4j-included-4581C3?logo=neo4j&logoColor=white)
 ![NVIDIA GPU optional](https://img.shields.io/badge/NVIDIA_GPU-optional-76B900?logo=nvidia&logoColor=white)
 ![Status: v1.9](https://img.shields.io/badge/Status-v1.9-2EA043)
 
-**The shared base every Luna app runs on:** one database, the local models, a single Google sign-in, and the private
+**The shared base every Luna app runs on:** one database and one graph, the local models, a single Google sign-in, and the private
 network the apps share. Start Sentia and any Luna app you clone beside it with one command.
 
 <p align="center">
@@ -19,12 +20,14 @@ network the apps share. Start Sentia and any Luna app you clone beside it with o
 
 - **PostgreSQL 17 + pgvector:** one server, with a separate role and database for each app, and a separate space for
   each person in it.
+- **A Neo4j 5 graph** for the apps that keep linked facts: Luna Lexia's documents, every transaction linked to who
+  it was with and every lab result to its test. Each app signs in as its own user; browse it in Neo4j Browser.
 - **Ollama and its models**, behind a **model monitor** that times every call, samples the GPU, and keeps the chat
   model resident.
 - **An image model** (Qwen-Image 2.1) that takes turns with Ollama on the GPU.
 - **Single sign-on:** one Google sign-in opens every app. The owner adds people, and hides apps from them, at `/admin`.
 - **`luna.sh`**, which starts Sentia, waits until it is healthy, then starts every app you cloned.
-- **Adminer** for browsing the databases, and an MCP server so your assistant can read the GPU and model calls.
+- **Adminer** for browsing the databases, **Neo4j Browser** for the graph, and an MCP server so your assistant can read the GPU and model calls.
 
 ## The Luna apps
 
@@ -81,7 +84,8 @@ Every port is on `127.0.0.1`; a tunnel routes a public hostname to it.
 | UI | 18500 | 18501 | 18502 | 18503 | 18504 | 18505 | 18506 | 18508 | 42069 |
 | MCP | 18000 | 18001 | 18002 | | 18004 | 18005 | 18006 | 18008 | |
 
-Sentia: Adminer 19000, sign-on 19001, model monitor 19002, SonarQube 19003, its MCP server 18003. Every app runs on Docker Swarm and is reached through Sentia's proxy on its usual port; SonarQube analyses each one nightly and on every push. All of them are in
+Sentia: Adminer 19000, sign-on 19001, model monitor 19002, SonarQube 19003, Neo4j Browser 19474 (and 19687 for the
+Bolt connection it opens), its MCP server 18003. Every app runs on Docker Swarm and is reached through Sentia's proxy on its usual port; SonarQube analyses each one nightly and on every push. All of them are in
 [Ports](https://github.com/pranjallk1995/Luna_Sentia/wiki/Getting-Started#ports).
 
 ## Releases

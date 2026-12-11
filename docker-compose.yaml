@@ -187,6 +187,57 @@ services:
       postgres:
         condition: service_healthy
 
+  # The one Neo4j graph for the Luna apps that keep linked facts: Luna Lexia's documents, their extracted details
+  # (every transaction linked to who it was with, every lab result to its test) and the passages semantic search
+  # embeds. Neo4j Community holds one database and has no roles, so each app has its own user (graph-init) and
+  # keeps to its own nodes. Neo4j Browser: http://localhost:19474 through the proxy, as neo4j with
+  # SENTIA_GRAPH_PASSWORD or as an app's user.
+  graph:
+    image: neo4j:5.26.35-community
+    restart: unless-stopped
+    environment:
+      # Takes effect only when the graph is first created; afterwards change it in Neo4j (see the README).
+      NEO4J_AUTH: neo4j/${SENTIA_GRAPH_PASSWORD:-lunasentia-dev}
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1g
+      NEO4J_server_memory_pagecache_size: 512m
+      # Neo4j Browser (http://localhost:19474) connects back to Bolt through the proxy.
+      NEO4J_server_bolt_advertised__address: localhost:19687
+    expose:
+      - "7474"
+      - "7687"
+    volumes:
+      - graph_data:/data
+    networks:
+      sentia_network:
+        aliases:
+          - luna-sentia-graph
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:7474"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Creates each app's graph user and keeps its password in sync with LUNA<APP>_GRAPH_PASSWORD; safe to run on
+  # every start (graph/init-users.sh).
+  graph-init:
+    image: neo4j:5.26.35-community
+    entrypoint: ["/bin/sh", "/init-users.sh"]
+    environment:
+      GRAPH_URL: bolt://luna-sentia-graph:7687
+      NEO4J_PASSWORD: ${SENTIA_GRAPH_PASSWORD:-lunasentia-dev}
+      LUNALEXIA_GRAPH_PASSWORD: ${LUNALEXIA_GRAPH_PASSWORD:-lunalexia-dev}
+    volumes:
+      - ./graph/init-users.sh:/init-users.sh:ro
+    networks:
+      sentia_network:
+        aliases:
+          - luna-sentia-graph-init
+    depends_on:
+      graph:
+        condition: service_healthy
+
   # Single sign-on for every Luna app: one Google sign-in sets the luna_sso cookie for
   # SENTIA_AUTH_COOKIE_DOMAIN, and the apps check it here over the private network.
   # Without a Google client (a fresh clone), the owner signs in with one click, on
@@ -296,6 +347,8 @@ services:
       - "127.0.0.1:18506:18506"
       - "127.0.0.1:18508:18508"
       - "127.0.0.1:42069:42069"
+      - "127.0.0.1:19474:19474"
+      - "127.0.0.1:19687:19687"
     networks:
       sentia_network:
         aliases:
@@ -327,6 +380,8 @@ volumes:
     name: luna_sentia_ollama_data
   postgres_data:
     name: luna_sentia_postgres_data
+  graph_data:
+    name: luna_sentia_graph_data
   imagegen_data:
     name: luna_sentia_imagegen
   sonarqube_data:

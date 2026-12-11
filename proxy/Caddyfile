@@ -86,6 +86,19 @@
 		import backend
 	}
 }
+# The shared graph database: Neo4j Browser, and the Bolt connection it opens from the browser (over WebSocket).
+:19474 {
+	reverse_proxy luna-sentia-graph:7474 {
+		import backend
+		# Neo4j answers 500 to an X-Forwarded-Host with a port; without it, it redirects by Host, which is the same.
+		header_up -X-Forwarded-Host
+	}
+}
+:19687 {
+	reverse_proxy luna-sentia-graph:7687 {
+		import backend
+	}
+}
 
 # Luna Socia (one copy: its models would not fit on the GPU twice)
 :18503 {

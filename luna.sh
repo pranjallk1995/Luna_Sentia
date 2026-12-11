@@ -332,12 +332,13 @@ start_sentia() {
     refuse_public_defaults "$SENTIA_DIR" sentia || exit 1
     ensure_swarm
     ensure_overlay_network
-    log "Starting Luna Sentia (PostgreSQL, Ollama, image model, model monitor, sign-on, Adminer, SonarQube, luna_sentia_network)"
+    log "Starting Luna Sentia (PostgreSQL, the graph, Ollama, image model, model monitor, sign-on, Adminer, SonarQube, luna_sentia_network)"
     # Only Sentia's own images; Ollama and Adminer update when you pull them yourself.
     images "$SENTIA_DIR" postgres auth monitor imagegen
-    compose "$SENTIA_DIR" up -d --wait postgres ollama adminer
-    # Every app's role and database must exist before any app starts.
+    compose "$SENTIA_DIR" up -d --wait postgres graph ollama adminer
+    # Every app's role and database, and its graph user, must exist before any app starts.
     compose "$SENTIA_DIR" run --rm postgres-init
+    compose "$SENTIA_DIR" run --rm graph-init
     # Every app signs people in through Sentia's sign-on service.
     if ! compose "$SENTIA_DIR" up -d --wait auth; then
         log "Sentia's sign-on (auth) did not become healthy; its last log lines:"
