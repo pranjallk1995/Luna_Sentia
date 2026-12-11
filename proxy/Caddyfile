@@ -99,6 +99,24 @@
 		import backend
 	}
 }
+# The graph on a public hostname (a tunnel to 127.0.0.1:19004, e.g. https://neo4j.lunaapps.fyi), for the owner
+# only: Sentia's sign-on checks every request first, and sends anyone signed out to sign in. One address serves
+# both Neo4j Browser and the Bolt connection it opens over a WebSocket (connect to bolt+s://<host>:443).
+:19004 {
+	forward_auth luna-sentia-auth:8000 {
+		uri /gate/owner
+		# Only the tunnel uses this port, and it is HTTPS: the return address after signing in must be too.
+		header_up X-Forwarded-Proto https
+	}
+	@bolt header Upgrade websocket
+	reverse_proxy @bolt luna-sentia-graph:7687 {
+		import backend
+	}
+	reverse_proxy luna-sentia-graph:7474 {
+		import backend
+		header_up -X-Forwarded-Host
+	}
+}
 
 # Luna Socia (one copy: its models would not fit on the GPU twice)
 :18503 {

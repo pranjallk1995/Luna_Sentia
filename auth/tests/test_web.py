@@ -220,6 +220,22 @@ class SingleSignOnTests(unittest.TestCase):
         self.assertEqual(who.json()["user_id"], OWNER_ID)
         self.assertEqual(self.client.get("/session", headers={"X-Luna-Session": "forged"}).status_code, 401)
 
+    def test_the_owner_gate_lets_only_the_owner_through(self):
+        public = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "neo4j.lunaapps.fyi", "X-Forwarded-Uri": "/browser/"}
+        signed_out = self.client.get("/gate/owner", headers=public)
+        self.assertEqual(signed_out.status_code, 303)
+        self.assertEqual(signed_out.headers["location"],
+                         "https://auth.lunaapps.fyi/login?next=https%3A%2F%2Fneo4j.lunaapps.fyi%2Fbrowser%2F")
+        elsewhere = {**public, "X-Forwarded-Host": "evil.example"}
+        self.assertEqual(self.client.get("/gate/owner", headers=elsewhere).status_code, 401)
+        self.sign_in()
+        self.assertEqual(self.client.get("/gate/owner", headers=public).status_code, 204)
+        self.client.cookies.clear()
+        self.store.add_user("friend@example.com")
+        self.google.profile = {"email": "friend@example.com", "email_verified": True}
+        self.sign_in()
+        self.assertEqual(self.client.get("/gate/owner", headers=public).status_code, 403)
+
     def test_a_second_app_is_signed_in_without_google(self):
         self.sign_in()
         again = self.client.get("/login", params={"next": "https://lexia.lunaapps.fyi/"})

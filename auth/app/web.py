@@ -13,6 +13,7 @@ import html
 import secrets
 from datetime import timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 from itsdangerous import BadSignature, URLSafeTimedSerializer
@@ -192,6 +193,25 @@ class SignOn:
              "expires_at": user["expires_at"].isoformat()}
         )
 
+    async def owner_gate(self, request: Request) -> Response:
+        """For Sentia's proxy (Caddy's forward_auth): lets only the signed-in owner through to an owner-only page.
+
+        Neo4j Browser on a public hostname is one: the graph holds every person's documents. The proxy sends the
+        original request's cookies and its address (X-Forwarded-Proto, -Host, -Uri). Signed out, a browser is sent
+        to sign in and back; anyone signed in but the owner is refused.
+        """
+        user = self.current(request)
+        if user is not None and user["user_id"] == OWNER_ID:
+            return Response(status_code=204)
+        if user is not None:
+            return page("Not authorized", "Only the owner may open this page.", 403)
+        headers = request.headers
+        original = (f"{headers.get('x-forwarded-proto', 'https')}://{headers.get('x-forwarded-host', '')}"
+                    f"{headers.get('x-forwarded-uri', '/')}")
+        if not self.config.allows_next(original):
+            return page(NOT_SIGNED_IN, "Sign in to Luna as the owner first.", 401)
+        return RedirectResponse(f"{self.config.public_url}/login?{urlencode({'next': original})}", 303)
+
     async def health(self, request: Request) -> Response:
         return JSONResponse({"status": "ok", "version": AuthConfig.VERSION})
 
@@ -204,6 +224,7 @@ class SignOn:
                 Route("/callback", self.callback),
                 Route("/logout", self.logout),
                 Route("/session", self.session),
+                Route("/gate/owner", self.owner_gate),
                 Route("/health", self.health),
                 Route("/logo.png", logo),
                 *oauth_routes(self.config, self.store, self.oauth),
