@@ -84,7 +84,7 @@ Every port is on `127.0.0.1`; a tunnel routes a public hostname to it.
 | UI | 18500 | 18501 | 18502 | 18503 | 18504 | 18505 | 18506 | 18508 | 42069 |
 | MCP | 18000 | 18001 | 18002 | | 18004 | 18005 | 18006 | 18008 | |
 
-Sentia: Adminer 19000, sign-on 19001, model monitor 19002, SonarQube 19003, Neo4j Browser 19474 (and 19687 for the
+Sentia: Adminer 19000 (through a tunnel, for the owner only), sign-on 19001, model monitor 19002, SonarQube 19003, Neo4j Browser 19474 (and 19687 for the
 Bolt connection it opens; 19004 serves both for a tunnel, to the owner only), its MCP server 18003. Every app runs on Docker Swarm and is reached through Sentia's proxy on its usual port; SonarQube analyses each one nightly and on every push. All of them are in
 [Ports](https://github.com/pranjallk1995/Luna_Sentia/wiki/Getting-Started#ports).
 

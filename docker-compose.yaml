@@ -281,12 +281,13 @@ services:
       postgres-init:
         condition: service_completed_successfully
 
-  # One database UI for every Luna app's database on luna-sentia-db.
+  # One database UI for every Luna app's database on luna-sentia-db. Its port, 19000, is the proxy's: on a public
+  # hostname (a tunnel) only the signed-in owner gets through; localhost opens it directly.
   adminer:
     image: adminer:latest
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:19000:8080"
+    expose:
+      - "8080"
     networks:
       sentia_network:
         aliases:
@@ -349,6 +350,7 @@ services:
       - "127.0.0.1:42069:42069"
       - "127.0.0.1:19474:19474"
       - "127.0.0.1:19004:19004"
+      - "127.0.0.1:19000:19000"
       - "127.0.0.1:19687:19687"
     networks:
       sentia_network:

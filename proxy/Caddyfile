@@ -99,6 +99,22 @@
 		import backend
 	}
 }
+# Adminer, every app's database. On this machine (localhost) it opens directly; on a public hostname (a tunnel to
+# 127.0.0.1:19000, e.g. https://adminer.lunaapps.fyi) only the owner gets through, as for the graph below.
+:19000 {
+	@local host localhost 127.0.0.1
+	handle @local {
+		reverse_proxy luna-sentia-adminer:8080
+	}
+	handle {
+		forward_auth luna-sentia-auth:8000 {
+			uri /gate/owner
+			header_up X-Forwarded-Proto https
+		}
+		reverse_proxy luna-sentia-adminer:8080
+	}
+}
+
 # The graph on a public hostname (a tunnel to 127.0.0.1:19004, e.g. https://neo4j.lunaapps.fyi), for the owner
 # only: Sentia's sign-on checks every request first, and sends anyone signed out to sign in. One address serves
 # both Neo4j Browser and the Bolt connection it opens over a WebSocket (connect to bolt+s://<host>:443).
