@@ -16,6 +16,13 @@ network the apps share. Start Sentia and any Luna app you clone beside it with o
 
 <p align="center"><em>Signing in, adding a person, hiding an app, approving an assistant, then the model monitor. Select it for the sharper video.</em></p>
 
+<p align="center">
+  <a href="assets/luna-sh-demo.mp4"><img src="assets/luna-sh-demo.webp" alt="A terminal running luna.sh: starting Sentia and every app, showing one app's containers, stopping and starting Lumia alone, listing every app's containers, then watching Lumia while a saved file syncs and restarts its UI" width="900"></a>
+</p>
+
+<p align="center"><em><code>luna.sh</code>: starting everything, one app's status, stopping and starting one app, then
+<code>--watch</code> while a saved file reloads it. Select it for the sharper video.</em></p>
+
 ## What it provides
 
 - **PostgreSQL 17 + pgvector:** one server, with a separate role and database for each app, and a separate space for
