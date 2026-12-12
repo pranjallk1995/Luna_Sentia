@@ -193,7 +193,7 @@ svg{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
   <line class="arrow" x1="160" y1="714" x2="160" y2="786" marker-end="url(#ah)"/>
   <text class="lbl" x="168" y="742" text-anchor="start">every UI: check luna_sso cookie</text>
   <line class="arrow" x1="470" y1="714" x2="470" y2="786" marker-end="url(#ah)"/>
-  <text class="lbl" x="478" y="742" text-anchor="start">every app: own role + database</text>
+  <text class="lbl" x="478" y="742" text-anchor="start">every app but Lexia: own role + database</text>
   <line class="arrow" x1="911" y1="714" x2="911" y2="786" marker-end="url(#ah)"/>
   <text class="lbl" x="903" y="736" text-anchor="end">Lexia: documents as linked facts,</text>
   <text class="lbl" x="903" y="750" text-anchor="end">as its own graph user</text>
@@ -215,9 +215,9 @@ svg{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
   <text class="t b" x="470" y="806" text-anchor="middle">PostgreSQL 17 + pgvector</text>
   <text class="m" x="470" y="821" text-anchor="middle">luna-sentia-db · no host port</text>
   <text class="m" x="470" y="837" text-anchor="middle">lunavisia · lunavita · lunalumia</text>
-  <text class="m" x="470" y="851" text-anchor="middle">lunafiora · lunalexia · lunavibia</text>
-  <text class="m" x="470" y="865" text-anchor="middle">lunaeurekia · lunasocia · lunaauth</text>
-  <text class="m" x="470" y="879" text-anchor="middle">lunamonitor · lunasonar</text>
+  <text class="m" x="470" y="851" text-anchor="middle">lunafiora · lunavibia · lunaeurekia</text>
+  <text class="m" x="470" y="865" text-anchor="middle">lunasocia · lunaauth · lunamonitor</text>
+  <text class="m" x="470" y="879" text-anchor="middle">lunasonar</text>
   <line class="arrow" x1="660" y1="838" x2="622" y2="838" marker-end="url(#ah)"/>
   <text class="s" x="641" y="831" text-anchor="middle">reads</text>
   <rect class="box" x="660" y="788" width="100" height="100" rx="8"/>
