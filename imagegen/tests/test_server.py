@@ -75,6 +75,39 @@ class PicturesTests(unittest.TestCase):
                             transport=httpx.MockTransport(self.ollama), is_ready=lambda: ready)
         return TestClient(create_app(pictures)), pictures
 
+    def test_emptying_waits_while_the_monitor_loads_the_resident_models(self):
+        # A model still loading is not in /api/ps: emptying Ollama then would leave it to land beside the picture.
+        from app import server
+        seen, loading = [], [True, True, False]
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "monitor":
+                seen.append("monitor")
+                return httpx.Response(200, json={"status": "ok", "loading": loading.pop(0)})
+            seen.append(request.url.path)
+            return self.ollama(request)
+
+        pictures = Pictures(Path(self.folder.name), "http://ollama", transport=httpx.MockTransport(handler),
+                            monitor_url="http://monitor:8000")
+        original, server.MONITOR_POLL_SECONDS = server.MONITOR_POLL_SECONDS, 0
+        try:
+            asyncio.run(pictures.empty_ollama())
+        finally:
+            server.MONITOR_POLL_SECONDS = original
+        self.assertEqual(seen[:4], ["monitor", "monitor", "monitor", "/api/ps"])
+        self.assertEqual(self.ollama.models, set())
+
+    def test_emptying_goes_ahead_when_the_monitor_cannot_be_reached(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "monitor":
+                raise httpx.ConnectError("down")
+            return self.ollama(request)
+
+        pictures = Pictures(Path(self.folder.name), "http://ollama", transport=httpx.MockTransport(handler),
+                            monitor_url="http://monitor:8000")
+        asyncio.run(pictures.empty_ollama())
+        self.assertEqual(self.ollama.models, set())
+
     def test_a_picture_empties_ollama_then_reads_then_draws(self):
         passes = FakePasses()
         client, _ = self.client(passes)

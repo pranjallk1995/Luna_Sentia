@@ -44,6 +44,9 @@ logger = logging.getLogger("imagegen")
 MAX_REFERENCES = 16
 # Finished pictures not fetched by then are deleted.
 KEEP_SECONDS = 3600
+# The longest a picture waits for the monitor to finish loading the resident models (each takes ~15 s).
+MONITOR_WAIT_SECONDS = 120
+MONITOR_POLL_SECONDS = 1.0
 
 
 @dataclass
@@ -75,9 +78,12 @@ Runner = Callable[[list[str], "Picture | None"], Awaitable[int]]
 
 class Pictures:
     def __init__(self, data: Path, ollama_url: str, runner: Runner | None = None,
-                 transport: httpx.AsyncBaseTransport | None = None, is_ready: Callable[[], bool] = weights.ready) -> None:
+                 transport: httpx.AsyncBaseTransport | None = None, is_ready: Callable[[], bool] = weights.ready,
+                 monitor_url: str = "") -> None:
         self.data = data
         self.ollama = httpx.AsyncClient(base_url=ollama_url.rstrip("/"), transport=transport, timeout=60.0)
+        # The model monitor, which loads Socia's resident models back between pictures.
+        self.monitor = httpx.AsyncClient(base_url=monitor_url.rstrip("/"), transport=transport, timeout=3.0) if monitor_url else None
         self.runner = runner or self.subprocess
         self.is_ready = is_ready
         self.preparing = False
@@ -129,8 +135,24 @@ class Pictures:
                 "pending": [p.id for p in self.by_id.values() if p.status == "queued"],
                 "files": weights.files()}
 
+    async def monitor_loading(self) -> bool:
+        if not self.monitor:
+            return False
+        try:
+            return bool((await self.monitor.get("/health")).json().get("loading"))
+        except (httpx.HTTPError, ValueError):
+            return False
+
+    async def wait_for_monitor(self) -> None:
+        """Wait while the monitor loads the resident models: a model still loading is not in /api/ps, so
+        it would not be unloaded, and would land on the GPU beside the picture (CUDA then fails to start)."""
+        deadline = time.monotonic() + MONITOR_WAIT_SECONDS
+        while time.monotonic() < deadline and await self.monitor_loading():
+            await asyncio.sleep(MONITOR_POLL_SECONDS)
+
     async def empty_ollama(self) -> None:
         """Unload every model Ollama holds (Socia's resident ones too): the monitor loads them back after."""
+        await self.wait_for_monitor()
         try:
             for _ in range(3):
                 models = [m["name"] for m in (await self.ollama.get("/api/ps")).json().get("models") or []]
@@ -237,7 +259,8 @@ class ImageServer:
     """The image server's routes over its picture queue."""
 
     def __init__(self, pictures: Pictures | None = None) -> None:
-        self.pictures = pictures or Pictures(weights.ROOT, os.getenv("IMAGEGEN_OLLAMA_URL", "http://luna-sentia-ollama-engine:11434"))
+        self.pictures = pictures or Pictures(weights.ROOT, os.getenv("IMAGEGEN_OLLAMA_URL", "http://luna-sentia-ollama-engine:11434"),
+                                             monitor_url=os.getenv("IMAGEGEN_MONITOR_URL", "http://luna-sentia-monitor:8000"))
 
     @asynccontextmanager
     async def lifespan(self, app: Starlette) -> AsyncIterator[None]:

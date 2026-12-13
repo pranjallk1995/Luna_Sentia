@@ -9,7 +9,9 @@ GPU has room again, and Sentia's image service is not making a picture, the miss
 loaded back, so Luna answers at once instead of after a reload.
 
 Requests that ask for a model to leave (``keep_alive`` 0) are passed on unchanged.
-The image service unloads every model before a picture itself, straight from Ollama.
+The image service unloads every model before a picture itself, straight from Ollama. A load
+and a picture never overlap: the image service waits while ``loading`` is set (it reads it from
+the monitor's /health), and a picture queued during a load stops it before the next model.
 """
 
 from __future__ import annotations
@@ -59,6 +61,9 @@ class Residency:
         # Each resident model's VRAM when last loaded, to know whether it fits again.
         self.resident_mb: dict[str, float] = {}
         self.state = "idle"
+        # Set from before the last check of the image service until the load ends, so a picture
+        # queued meanwhile waits instead of drawing beside a model being loaded.
+        self.loading = False
 
     @staticmethod
     def same_model(a: str | None, b: str | None) -> bool:
@@ -147,6 +152,9 @@ class Residency:
     async def load(self) -> None:
         """The missing resident models, in the order they are listed (Socia's chat model first)."""
         for name, context in self.missing():
+            # A picture queued since the check has the GPU: it unloads what was loaded so far.
+            if await self.imagegen_busy():
+                return
             body = {"model": name, "keep_alive": -1, "options": {"num_ctx": context}}
             reply = await self.client.post("/api/generate", json=body)
             # An embedding model "does not support generate": an empty embed loads it instead.
@@ -157,6 +165,7 @@ class Residency:
     async def run(self) -> None:
         while True:
             await asyncio.sleep(CHECK_SECONDS)
+            self.loading = True
             try:
                 reason = await self.why_not_now()
                 if reason is None:
@@ -164,8 +173,10 @@ class Residency:
                     logger.info("Loading the resident models back: %s", ", ".join(n for n, _ in self.missing()))
                     await self.load()
                     self.touched()
-                    reason = "loaded"
+                    reason = "loaded" if self.resident_loaded() else "a picture is being made"
                 self.state = reason
             except Exception as error:  # noqa: BLE001 - try again on the next check
                 self.state = f"could not load: {type(error).__name__}"
                 logger.warning("Could not load the resident models: %s", error)
+            finally:
+                self.loading = False

@@ -109,6 +109,8 @@ def live_signals(live: LiveState, apps: list[str] | None = None, models: list[st
 class MonitorPages:
     """The model monitor's page, its live stream and history, for the owner only."""
 
+    residency = None  # app.residency.Residency, when the monitor runs one
+
     def __init__(
         self,
         config: MonitorConfig,
@@ -204,7 +206,8 @@ class MonitorPages:
         return RedirectResponse(f"{self.config.auth_public_url}/logout?next={quote(self.config.public_url + '/', safe='')}", 303)
 
     async def health(self, request: Request) -> Response:
-        return JSONResponse({"status": "ok"})
+        # The image service waits while the resident models are being loaded (see residency.py).
+        return JSONResponse({"status": "ok", "loading": bool(self.residency and self.residency.loading)})
 
     def app(self) -> Starlette:
         return Starlette(routes=[
@@ -219,5 +222,8 @@ class MonitorPages:
 
 
 def create_app(config: MonitorConfig, live: LiveState, store: MonitorStore | None,
-               auth_transport: httpx.AsyncBaseTransport | None = None, storage: Storage | None = None) -> Starlette:
-    return MonitorPages(config, live, store, auth_transport, storage).app()
+               auth_transport: httpx.AsyncBaseTransport | None = None, storage: Storage | None = None,
+               residency=None) -> Starlette:
+    pages = MonitorPages(config, live, store, auth_transport, storage)
+    pages.residency = residency
+    return pages.app()

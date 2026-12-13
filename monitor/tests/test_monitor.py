@@ -172,6 +172,14 @@ class PageTests(unittest.TestCase):
             client.cookies.set("luna_sso", cookie)
         return client
 
+    def test_health_says_whether_the_resident_models_are_loading(self):
+        class Loading:
+            loading = True
+
+        self.assertEqual(self.client().get("/health").json(), {"status": "ok", "loading": False})
+        app = create_app(config(), LiveState(), None, residency=Loading())
+        self.assertEqual(TestClient(app).get("/health").json(), {"status": "ok", "loading": True})
+
     def test_sends_people_who_are_signed_out_to_sign_in(self):
         response = self.client().get("/")
         self.assertEqual(response.status_code, 303)
@@ -395,6 +403,38 @@ class ResidencyTests(unittest.TestCase):
         crowded.live.models = [{"name": "qwen3-vl:8b-instruct", "vram_mb": 6600}]
         self.assertIsNone(asyncio.run(crowded.why_not_now()))
 
+
+    def test_a_picture_queued_during_a_load_stops_it_before_the_next_model(self):
+        chat, embed = "huihui_ai/qwen3-abliterated:8b", "qwen3-embedding:0.6b"
+        residency, _, seen = self.residency(resident=f"{chat},{embed}", context="8192,4096")
+        answers = [False, True]  # free for the chat model, then a picture arrives
+        residency.imagegen_busy = lambda: asyncio.sleep(0, result=answers.pop(0))
+        asyncio.run(residency.load())
+        self.assertEqual([body["model"] for body in seen], [chat])
+
+    def test_the_loading_flag_is_up_from_the_check_to_the_end_of_the_load(self):
+        residency, clock, _ = self.residency()
+        clock.now = 1000.0 + 31
+        during = []
+
+        async def load():
+            during.append(residency.loading)
+            raise asyncio.CancelledError  # ends run()'s loop
+
+        async def check():
+            during.append(residency.loading)
+            return None
+
+        residency.why_not_now, residency.load = check, load
+        from app import residency as module
+        original, module.CHECK_SECONDS = module.CHECK_SECONDS, 0
+        try:
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(residency.run())
+        finally:
+            module.CHECK_SECONDS = original
+        self.assertEqual(during, [True, True])
+        self.assertFalse(residency.loading)
 
     def test_several_residents_each_stay_at_their_context_and_the_missing_ones_come_back(self):
         chat, vision = "huihui_ai/qwen3-abliterated:8b", "huihui_ai/qwen3-vl-abliterated:4b-instruct"
