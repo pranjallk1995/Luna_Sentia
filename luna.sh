@@ -409,13 +409,27 @@ start_host_watchers() {
         || log "Luna ${app^}'s host watchers did not start"
 }
 
+# Luna Vibia plays on this machine's speakers through a PulseAudio socket, which it mounts: WSL's, or a Linux
+# desktop's (PipeWire or PulseAudio). Swarm refuses a mount whose source is missing, so without either Vibia gets
+# an empty stand-in and plays in the browser only. A PULSE_SOCKET set here or in Luna_Vibia/.env is kept.
+choose_pulse_socket() {
+    local dir="$1" socket
+    [[ -n ${PULSE_SOCKET:-} ]] || grep -qE '^PULSE_SOCKET=.' "$dir/.env" 2>/dev/null && return 0
+    for socket in /mnt/wslg/PulseServer "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native"; do
+        [[ -e $socket ]] && { export PULSE_SOCKET="$socket"; return 0; }
+    done
+    log "No sound server here for Luna Vibia's speakers; it plays in the browser only"
+    export PULSE_SOCKET=/dev/null
+}
+
 # Pull or build one app's images and start it: deploy its stack (or compose up), then its host watchers.
 start_app() {
     local app="$1" dir
     dir="$(app_dir "$app")"
     log "Starting Luna ${app^}"
-    if [[ $app == vibia ]] && ! start_vibia_speaker_helper; then
-        log "The speaker helper did not start; Vibia plays in the browser only"
+    if [[ $app == vibia ]]; then
+        choose_pulse_socket "$dir"
+        start_vibia_speaker_helper || log "The speaker helper did not start; Vibia plays in the browser only"
     fi
     if is_stack "$app"; then
         if ! { refuse_public_defaults "$dir" "$app" && images "$dir" && deploy_stack "$dir" "$app" \

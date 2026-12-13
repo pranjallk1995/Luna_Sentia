@@ -188,8 +188,6 @@ report() {
 
 main() {
     local dir started
-    # Luna Vibia plays through WSL's sound server, whose socket it mounts; a runner has none, so it gets a stand-in.
-    export PULSE_SOCKET="${PULSE_SOCKET:-$(mktemp)}"
     log "Deploying Luna Sentia${APP:+$([[ $APP != sentia ]] && echo " and Luna ${APP^}")} on this machine"
     pull_images "$SENTIA_DIR" sentia postgres auth monitor || { report; exit 1; }
     if [[ $APP != sentia ]]; then
