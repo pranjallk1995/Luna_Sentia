@@ -66,7 +66,10 @@ git clone https://github.com/pranjallk1995/Luna_Visia.git        # and any other
 ./Luna_Sentia/luna.sh start
 ```
 
-The first start downloads the models (several GB). Then open Unia at <http://localhost:42069>, or an app at its port,
+The first start downloads the images and models: about 70 GB with every app, of which the image model is 31 GB
+(about 39 GB without it; see
+[How much a fresh start downloads](https://github.com/pranjallk1995/Luna_Sentia/wiki/Getting-Started#how-much-a-fresh-start-downloads)).
+Keep 120 GB or more free. Then open Unia at <http://localhost:42069>, or an app at its port,
 and sign in as the owner with one click. The default model needs an NVIDIA GPU with 8 GB of VRAM; without one, see
 [CPU fallback](https://github.com/pranjallk1995/Luna_Sentia/wiki/Operations#cpu-fallback).
 
