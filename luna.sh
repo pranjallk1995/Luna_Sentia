@@ -30,6 +30,10 @@
 # (lunasentia-dev, luna<app>-dev, ...), and without Google the owner signs in with one
 # click on localhost. A stack whose address is public (https) must set its own secrets;
 # start refuses it while it still uses a localhost default.
+#
+# Without an NVIDIA GPU (Docker has no nvidia runtime, or LUNA_GPU=none), Ollama runs on the CPU and the image
+# model stays off (docker-compose.no-gpu.yaml). LUNA_SONARQUBE=off leaves SonarQube and its nightly scan off. CI
+# runs the apps this way on every push (ci/run-check.sh).
 set -euo pipefail
 
 # Runs from inside Luna_Sentia or from the folder that holds Luna_Sentia and
@@ -115,10 +119,27 @@ resolve_apps() {
     done
 }
 
+# Is there no NVIDIA GPU for Sentia's services? Set by start_sentia: LUNA_GPU=none or nvidia says so, otherwise
+# it is none when Docker has no nvidia runtime.
+NO_GPU=false
+
 compose() {
-    local dir="$1"
+    local dir="$1" files=(-f "$1/docker-compose.yaml")
     shift
-    docker compose --project-directory "$dir" -f "$dir/docker-compose.yaml" "$@"
+    [[ $dir == "$SENTIA_DIR" && $NO_GPU == true ]] && files+=(-f "$SENTIA_DIR/docker-compose.no-gpu.yaml")
+    docker compose --project-directory "$dir" "${files[@]}" "$@"
+}
+
+detect_gpu() {
+    case "${LUNA_GPU:-auto}" in
+        none) NO_GPU=true ;;
+        nvidia) NO_GPU=false ;;
+        *) docker info -f '{{range $name, $runtime := .Runtimes}}{{$name}} {{end}}' 2>/dev/null | grep -qw nvidia \
+               || NO_GPU=true ;;
+    esac
+    if [[ $NO_GPU == true ]]; then
+        log "No NVIDIA GPU: Ollama runs on the CPU and the image model stays off"
+    fi
 }
 
 # Where images come from: pull the published ones (default), build them, or use local ones.
@@ -330,11 +351,12 @@ remove_stack() {
 
 start_sentia() {
     refuse_public_defaults "$SENTIA_DIR" sentia || exit 1
+    detect_gpu
     ensure_swarm
     ensure_overlay_network
     log "Starting Luna Sentia (PostgreSQL, the graph, Ollama, image model, model monitor, sign-on, Adminer, SonarQube, luna_sentia_network)"
     # Only Sentia's own images; Ollama and Adminer update when you pull them yourself.
-    images "$SENTIA_DIR" postgres auth monitor imagegen
+    images "$SENTIA_DIR" postgres auth monitor $([[ $NO_GPU == true ]] || echo imagegen)
     compose "$SENTIA_DIR" up -d --wait postgres graph ollama adminer
     # Every app's role and database, and its graph user, must exist before any app starts.
     compose "$SENTIA_DIR" run --rm postgres-init
@@ -349,11 +371,11 @@ start_sentia() {
     # The apps reach Ollama through the monitor, so it must be up before any app.
     compose "$SENTIA_DIR" up -d --wait monitor
     # The image model; its first start downloads and prepares its weights without holding up the apps.
-    compose "$SENTIA_DIR" up -d imagegen
+    [[ $NO_GPU == true ]] || compose "$SENTIA_DIR" up -d imagegen
     # The model pulls run in the background; apps start without waiting for them.
     compose "$SENTIA_DIR" up -d ollama-pull
     # SonarQube takes minutes to start, so nothing waits for it; its scanner scans every app each night.
-    compose "$SENTIA_DIR" up -d sonarqube sonar-scanner
+    [[ ${LUNA_SONARQUBE:-on} == off ]] || compose "$SENTIA_DIR" up -d sonarqube sonar-scanner
     # The ports of the apps on Swarm. Their Compose copies, if any still run, give the ports up first.
     local app
     for app in $(discover_apps); do

@@ -1,0 +1,10 @@
+# For a machine without an NVIDIA GPU, such as a CI runner: luna.sh adds this file to docker-compose.yaml when
+# Docker has no nvidia runtime (or LUNA_GPU=none). Ollama runs its models on the CPU, the monitor reads no GPU
+# counters, and the image model, which needs the GPU, is not started.
+services:
+  ollama:
+    gpus: !reset []
+  monitor:
+    gpus: !reset []
+  imagegen:
+    gpus: !reset []
