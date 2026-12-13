@@ -48,7 +48,8 @@ jobs:
         run: bash apps/Luna_Sentia/ci/run-check.sh "$PWD/apps" sentia
 
   apps:
-    name: "Deploy Test: Luna ${{ fromJSON('{"visia":"Visia","vita":"Vita","lumia":"Lumia","fiora":"Fiora","lexia":"Lexia","vibia":"Vibia","scientia":"Scientia","socia":"Socia","unia":"Unia"}')[matrix.app] }}"
+    name: >-
+      Deploy Test: Luna ${{ fromJSON('{"visia":"Visia","vita":"Vita","lumia":"Lumia","fiora":"Fiora","lexia":"Lexia","vibia":"Vibia","scientia":"Scientia","socia":"Socia","unia":"Unia"}')[matrix.app] }}
     needs: sentia
     if: (inputs.app || 'all') != 'sentia'
     runs-on: ubuntu-latest
