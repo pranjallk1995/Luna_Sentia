@@ -70,7 +70,7 @@ The first start downloads the images and models: about 70 GB with every app, of 
 (about 39 GB without it; see
 [How much a fresh start downloads](https://github.com/pranjallk1995/Luna_Sentia/wiki/Getting-Started#how-much-a-fresh-start-downloads)).
 Keep 120 GB or more free. Then open Unia at <http://localhost:42069>, or an app at its port,
-and sign in as the owner with one click. The default model needs an NVIDIA GPU with 8 GB of VRAM; without one, see
+and sign in as the owner with one click. The default model needs an NVIDIA GPU with 8 GB of VRAM. Without one, luna.sh runs Ollama on the CPU and leaves the image model off; see
 [CPU fallback](https://github.com/pranjallk1995/Luna_Sentia/wiki/Operations#cpu-fallback).
 
 | To | Run |
@@ -95,7 +95,7 @@ Every port is on `127.0.0.1`; a tunnel routes a public hostname to it.
 | MCP | 18000 | 18001 | 18002 | | 18004 | 18005 | 18006 | 18008 | |
 
 Sentia: Adminer 19000 (through a tunnel, for the owner only), sign-on 19001, model monitor 19002, SonarQube 19003, Neo4j Browser 19474 (and 19687 for the
-Bolt connection it opens; 19004 serves both for a tunnel, to the owner only), its MCP server 18003. Every app runs on Docker Swarm and is reached through Sentia's proxy on its usual port; SonarQube analyses each one nightly and on every push. All of them are in
+Bolt connection it opens; 19004 serves both for a tunnel, to the owner only), its MCP server 18003. Every app runs on Docker Swarm and is reached through Sentia's proxy on its usual port; SonarQube analyses each one nightly and on every push, and every push then deploys Sentia, and Sentia with the app, with luna.sh on a fresh runner without a GPU or a `.env`, signs in as the default owner and checks every port ([ci/run-check.sh](ci/run-check.sh)). All of them are in
 [Ports](https://github.com/pranjallk1995/Luna_Sentia/wiki/Getting-Started#ports).
 
 ## Releases

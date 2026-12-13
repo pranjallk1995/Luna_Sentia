@@ -12,9 +12,6 @@ on:
         description: The app's short name, as in Luna_<App> (sentia, visia, ...)
         required: true
         type: string
-  # While this workflow is being built: every app, on each push to the run-check branch.
-  push:
-    branches: [run-check]
   workflow_dispatch:
     inputs:
       app:
