@@ -39,7 +39,7 @@ if [[ $(basename "$HERE") == Luna_Sentia ]]; then ROOT="$(dirname "$HERE")"; els
 SENTIA_DIR="$ROOT/Luna_Sentia"
 # The usual start order; apps not listed here start after them, alphabetically, and
 # Unia (whose home page links to the others) always starts last.
-KNOWN_ORDER=(visia vita lumia fiora lexia vibia eurekia socia)
+KNOWN_ORDER=(visia vita lumia fiora lexia vibia scientia socia)
 
 usage() {
     # The comment at the top of this file, up to its first line of code.

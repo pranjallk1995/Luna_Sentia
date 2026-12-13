@@ -43,7 +43,7 @@ MAX_CALLS = 500
 # Every Luna app's showcase video ships in the monitor image, in its page's static files,
 # so the apps without an MCP server (Socia, Unia) have a link too.
 SHOWCASE_DIR = Path(__file__).parent / "static" / "showcase"
-SHOWCASE_APPS = ("eurekia", "fiora", "lexia", "lumia", "sentia", "socia", "unia", "vibia", "visia", "vita")
+SHOWCASE_APPS = ("fiora", "lexia", "lumia", "scientia", "sentia", "socia", "unia", "vibia", "visia", "vita")
 # Sentia's logo for MCP clients, like every Luna app's server: white on transparent, each
 # file under 10 KB. Listed by public URL (claude.ai only shows icons it can load), then
 # the two small ones inline for clients that cannot reach the public address.
@@ -363,7 +363,7 @@ def create_mcp(config: MonitorConfig, live: LiveState, store: MonitorStore | Non
     def get_showcase_video(app: str = "") -> dict[str, Any]:
         """Links to the Luna apps' showcase videos, short tours of what each app does; they play in a browser
         without signing in. Give one when the owner asks what an app does, how it looks, or for a demo.
-        app: one of eurekia, fiora, lexia, lumia, sentia, socia, unia, vibia, visia or vita (with or without
+        app: one of fiora, lexia, lumia, scientia, sentia, socia, unia, vibia, visia or vita (with or without
         "Luna "); blank lists every app that has a video."""
         wanted = app.strip().lower().removeprefix("luna").strip(" _-")
         if wanted and wanted not in SHOWCASE_APPS:

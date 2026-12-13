@@ -104,7 +104,7 @@ revoke() {
 }
 
 # Every Luna_<App> folder that is a git repository, as short names (sentia, visia, ...). A wiki clone beside its
-# app (Luna_Eurekia.wiki) is not an app.
+# app (Luna_Scientia.wiki) is not an app.
 all_apps() {
     local dir
     for dir in "$REPOS"/Luna_*/; do

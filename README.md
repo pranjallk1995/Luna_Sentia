@@ -49,8 +49,8 @@ network the apps share. Start Sentia and any Luna app you clone beside it with o
 | [Luna Vibia](https://github.com/pranjallk1995/Luna_Vibia) | Music, listened to and searchable; the lights follow it (purple line) |
 | [Luna Lumia](https://github.com/pranjallk1995/Luna_Lumia) | Smart lights and PC RGB |
 | [Luna Fiora](https://github.com/pranjallk1995/Luna_Fiora) | Personal finance (early access); grey dashed lines are planned links |
-| [Luna Eurekia](https://github.com/pranjallk1995/Luna_Eurekia) | Chapters and summaries of AI conversations, searchable by meaning |
-| [Luna Socia](https://github.com/pranjallk1995/Luna_Socia) | The owner's chat with Luna, who uses the other apps' tools (green line; Eurekia's not yet) |
+| [Luna Scientia](https://github.com/pranjallk1995/Luna_Scientia) | Chapters and summaries of AI conversations, searchable by meaning, plus notes and a scientific calculator |
+| [Luna Socia](https://github.com/pranjallk1995/Luna_Socia) | The owner's chat with Luna, who uses the other apps' tools (green line; Scientia's not yet) |
 
 Each app (Socia aside) is a React UI plus an MCP server your AI assistant can connect to. Which app uses which model
 is in [Models](https://github.com/pranjallk1995/Luna_Sentia/wiki/Architecture#models).
@@ -86,7 +86,7 @@ refuses a public address that still uses a localhost default. Details are in
 
 Every port is on `127.0.0.1`; a tunnel routes a public hostname to it.
 
-| | Fiora | Lexia | Lumia | Socia | Vibia | Visia | Vita | Eurekia | Unia |
+| | Fiora | Lexia | Lumia | Socia | Vibia | Visia | Vita | Scientia | Unia |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | UI | 18500 | 18501 | 18502 | 18503 | 18504 | 18505 | 18506 | 18508 | 42069 |
 | MCP | 18000 | 18001 | 18002 | | 18004 | 18005 | 18006 | 18008 | |
@@ -102,13 +102,13 @@ it. The latest releases:
 
 | App | Latest release |
 | --- | --- |
-| [Luna Sentia](https://github.com/pranjallk1995/Luna_Sentia) | [v2.4.3](https://github.com/pranjallk1995/Luna_Sentia/releases/tag/v2.4.3) |
-| [Luna Eurekia](https://github.com/pranjallk1995/Luna_Eurekia) | [v1.1.2](https://github.com/pranjallk1995/Luna_Eurekia/releases/tag/v1.1.2) |
+| [Luna Sentia](https://github.com/pranjallk1995/Luna_Sentia) | [v2.5.0](https://github.com/pranjallk1995/Luna_Sentia/releases/tag/v2.5.0) |
+| [Luna Scientia](https://github.com/pranjallk1995/Luna_Scientia) | [v1.2.0](https://github.com/pranjallk1995/Luna_Scientia/releases/tag/v1.2.0) |
 | [Luna Fiora](https://github.com/pranjallk1995/Luna_Fiora) | Early access: no releases yet, `latest` images from `main` |
 | [Luna Lexia](https://github.com/pranjallk1995/Luna_Lexia) | [v3.0.0](https://github.com/pranjallk1995/Luna_Lexia/releases/tag/v3.0.0) |
 | [Luna Lumia](https://github.com/pranjallk1995/Luna_Lumia) | [v3.4.3](https://github.com/pranjallk1995/Luna_Lumia/releases/tag/v3.4.3) |
 | [Luna Socia](https://github.com/pranjallk1995/Luna_Socia) | [v3.2.2](https://github.com/pranjallk1995/Luna_Socia/releases/tag/v3.2.2) |
-| [Luna Unia](https://github.com/pranjallk1995/Luna_Unia) | [v2.3.0](https://github.com/pranjallk1995/Luna_Unia/releases/tag/v2.3.0) |
+| [Luna Unia](https://github.com/pranjallk1995/Luna_Unia) | [v2.3.1](https://github.com/pranjallk1995/Luna_Unia/releases/tag/v2.3.1) |
 | [Luna Vibia](https://github.com/pranjallk1995/Luna_Vibia) | [v2.2.2](https://github.com/pranjallk1995/Luna_Vibia/releases/tag/v2.2.2) |
 | [Luna Visia](https://github.com/pranjallk1995/Luna_Visia) | [v2.3.3](https://github.com/pranjallk1995/Luna_Visia/releases/tag/v2.3.3) |
 | [Luna Vita](https://github.com/pranjallk1995/Luna_Vita) | [v3.2.2](https://github.com/pranjallk1995/Luna_Vita/releases/tag/v3.2.2) |

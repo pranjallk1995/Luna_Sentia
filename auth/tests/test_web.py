@@ -549,7 +549,7 @@ class DeleteAndHideTests(AdminTests):
         page = self.client.get("/admin").text
         # One switch per app, named for it: off and "Hidden" for Lumia, on and "Shown" for the rest.
         self.assertRegex(page, "aria-checked='false' aria-label='Show Luna Lumia to others'>Hidden<")
-        self.assertRegex(page, "aria-checked='true' aria-label='Show Luna Eurekia to others'>Shown<")
+        self.assertRegex(page, "aria-checked='true' aria-label='Show Luna Scientia to others'>Shown<")
         self.assertEqual(page.count("role='switch'"), len(AuthConfig.APPS))
         mine = self.client.get("/session", headers={"X-Luna-Session": self.client.cookies["luna_sso"]}).json()
         self.assertEqual(mine["hidden_apps"], [])

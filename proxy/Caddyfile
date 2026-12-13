@@ -165,14 +165,14 @@
 	}
 }
 
-# Luna Eurekia
+# Luna Scientia
 :18508 {
-	reverse_proxy luna-eurekia-ui:8501 luna-eurekia-ui-backup:8501 {
+	reverse_proxy luna-scientia-ui:8501 luna-scientia-ui-backup:8501 {
 		import page
 	}
 }
 :18008 {
-	reverse_proxy luna-eurekia-mcp:8000 {
+	reverse_proxy luna-scientia-mcp:8000 {
 		import backend
 	}
 }

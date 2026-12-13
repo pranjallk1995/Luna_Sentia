@@ -175,7 +175,7 @@ class ServerTests(unittest.TestCase):
             fiora = self.showcase(client, app="fiora")
         self.assertEqual(vita, {"app": "Luna Vita", "url": "https://monitor.example.com/static/showcase/luna-vita-showcase.mp4"})
         self.assertEqual({video["app"] for video in listed}, {
-            "Luna Eurekia", "Luna Lexia", "Luna Lumia", "Luna Sentia", "Luna Socia", "Luna Unia", "Luna Vibia", "Luna Visia", "Luna Vita"})
+            "Luna Scientia", "Luna Lexia", "Luna Lumia", "Luna Sentia", "Luna Socia", "Luna Unia", "Luna Vibia", "Luna Visia", "Luna Vita"})
         self.assertTrue(unknown["isError"])
         self.assertIn("no showcase video", fiora["content"][0]["text"])
         for video in listed:

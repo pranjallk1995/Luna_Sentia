@@ -49,7 +49,7 @@ services:
   # downloads and quantizes the weights (31 GB down, 13.4 GB kept) into the volume.
   imagegen:
     build: ./imagegen
-    image: ghcr.io/pranjallk1995/luna-sentia-imagegen:${LUNA_IMAGE_TAG:-v2.4.3}
+    image: ghcr.io/pranjallk1995/luna-sentia-imagegen:${LUNA_IMAGE_TAG:-v2.5.0}
     restart: unless-stopped
     gpus: all
     environment:
@@ -75,7 +75,7 @@ services:
   # stores both in its lunamonitor database. Its page, for the owner, is on 19002.
   monitor:
     build: ./monitor
-    image: ghcr.io/pranjallk1995/luna-sentia-monitor:${LUNA_IMAGE_TAG:-v2.4.3}
+    image: ghcr.io/pranjallk1995/luna-sentia-monitor:${LUNA_IMAGE_TAG:-v2.5.0}
     restart: unless-stopped
     # For the GPU's counters only; the monitor loads no model.
     gpus: all
@@ -137,7 +137,7 @@ services:
   # has its own role and database (lunavisia, lunavita, ...), created by postgres-init.
   postgres:
     build: ./postgres
-    image: ghcr.io/pranjallk1995/luna-sentia-postgres:${LUNA_IMAGE_TAG:-v2.4.3}
+    image: ghcr.io/pranjallk1995/luna-sentia-postgres:${LUNA_IMAGE_TAG:-v2.5.0}
     restart: unless-stopped
     environment:
       POSTGRES_USER: sentia
@@ -161,7 +161,7 @@ services:
   # LUNA<APP>_DB_PASSWORD values; safe to run on every start. The script is part of
   # the postgres image (postgres/init-databases.sh).
   postgres-init:
-    image: ghcr.io/pranjallk1995/luna-sentia-postgres:${LUNA_IMAGE_TAG:-v2.4.3}
+    image: ghcr.io/pranjallk1995/luna-sentia-postgres:${LUNA_IMAGE_TAG:-v2.5.0}
     entrypoint: ["/bin/sh", "/init-databases.sh"]
     environment:
       PGHOST: luna-sentia-db
@@ -175,7 +175,7 @@ services:
       LUNAFIORA_DB_PASSWORD: ${LUNAFIORA_DB_PASSWORD:-lunafiora-dev}
       LUNASONAR_DB_PASSWORD: ${LUNASONAR_DB_PASSWORD:-lunasonar-dev}
       LUNAVIBIA_DB_PASSWORD: ${LUNAVIBIA_DB_PASSWORD:-lunavibia-dev}
-      LUNAEUREKIA_DB_PASSWORD: ${LUNAEUREKIA_DB_PASSWORD:-lunaeurekia-dev}
+      LUNASCIENTIA_DB_PASSWORD: ${LUNASCIENTIA_DB_PASSWORD:-lunascientia-dev}
       LUNAMONITOR_DB_PASSWORD: ${LUNAMONITOR_DB_PASSWORD:-lunasentia-dev}
       LUNASOCIA_DB_PASSWORD: ${LUNASOCIA_DB_PASSWORD:-lunasocia-dev}
     networks:
@@ -244,7 +244,7 @@ services:
   # address is public.
   auth:
     build: ./auth
-    image: ghcr.io/pranjallk1995/luna-sentia-auth:${LUNA_IMAGE_TAG:-v2.4.3}
+    image: ghcr.io/pranjallk1995/luna-sentia-auth:${LUNA_IMAGE_TAG:-v2.5.0}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://lunaauth:${LUNAAUTH_DB_PASSWORD:-lunasentia-dev}@luna-sentia-db:5432/lunaauth
@@ -261,7 +261,7 @@ services:
       LUNAFIORA_API_TOKEN: ${LUNAFIORA_API_TOKEN:-lunafiora-dev-token-for-localhost-only}
       LUNALEXIA_API_TOKEN: ${LUNALEXIA_API_TOKEN:-lunalexia-dev-token-for-localhost-only}
       LUNAVIBIA_API_TOKEN: ${LUNAVIBIA_API_TOKEN:-lunavibia-dev-token-for-localhost-only}
-      LUNAEUREKIA_API_TOKEN: ${LUNAEUREKIA_API_TOKEN:-lunaeurekia-dev-token-for-localhost-only}
+      LUNASCIENTIA_API_TOKEN: ${LUNASCIENTIA_API_TOKEN:-lunascientia-dev-token-for-localhost-only}
       SENTIA_AUTH_SESSION_DAYS: ${SENTIA_AUTH_SESSION_DAYS:-30}
     ports:
       - "127.0.0.1:19001:8000"
