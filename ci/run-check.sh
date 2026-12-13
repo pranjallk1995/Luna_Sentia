@@ -77,11 +77,13 @@ pull_images() {
     done
 }
 
-# GET (or the method in $4) url $2 until its status matches the pattern $3, for up to 3 minutes.
+# GET (or the method in $4) url $2 until its status matches the pattern $3, for up to 3 minutes; with a 5th
+# argument "signed-in", as the signed-in owner.
 expect_status() {
-    local what="$1" url="$2" want="$3" method="${4:-GET}" code="" deadline=$((SECONDS + 180))
+    local what="$1" url="$2" want="$3" method="${4:-GET}" code="" deadline=$((SECONDS + 180)) cookies=()
+    [[ ${5:-} == signed-in ]] && cookies=(-b "$JAR")
     while ((SECONDS < deadline)); do
-        code="$(curl -s -o /dev/null -w '%{http_code}' -X "$method" --max-time 10 "$url")"
+        code="$(curl -s -o /dev/null -w '%{http_code}' -X "$method" --max-time 10 "${cookies[@]}" "$url")"
         [[ $code =~ ^($want)$ ]] && { pass "$what ($method $url: $code)"; return 0; }
         sleep 3
     done
@@ -92,6 +94,7 @@ expect_status() {
 # session cookie in $JAR.
 sign_in() {
     local next="$1" form state code
+    : >"$JAR"
     form="$(curl -s -c "$JAR" -b "$JAR" "http://localhost:19001/login?next=$(printf %s "$next" | jq -sRr @uri)")"
     state="$(sed -n "s/.*name='state' value='\([^']*\)'.*/\1/p" <<<"$form")"
     [[ -n $state ]] || { fail "the sign-in page offers no one-click owner sign-in"; return 1; }
@@ -150,7 +153,7 @@ check_app() {
         fi
         sign_in "http://localhost:$port/"
         if [[ $app == socia ]]; then
-            expect_status "${app^} knows the signed-in owner" "http://localhost:$port/api/owner" 200
+            expect_status "${app^} knows the signed-in owner" "http://localhost:$port/api/owner" 200 GET signed-in
             continue
         fi
         session="$(curl -s "http://localhost:$port/auth/session")"
@@ -163,8 +166,14 @@ check_app() {
     ((ports)) || fail "Sentia's proxy serves no port for Luna ${app^}"
 }
 
-# What went wrong, for the log: every container's state and the last lines of the unhealthy ones.
+# What went wrong, for the log: why a Swarm service has no task running, every container's state and the last
+# lines of the unhealthy ones.
 report() {
+    local service
+    for service in $(docker service ls --format '{{.Name}}' 2>/dev/null); do
+        log "Tasks of $service:"
+        docker service ps --no-trunc --format '{{.CurrentState}}  {{.Error}}' "$service" | head -5 | sed 's/^/    /'
+    done
     log "Containers:"
     docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
     local name
@@ -179,6 +188,8 @@ report() {
 
 main() {
     local dir started
+    # Luna Vibia plays through WSL's sound server, whose socket it mounts; a runner has none, so it gets a stand-in.
+    export PULSE_SOCKET="${PULSE_SOCKET:-$(mktemp)}"
     log "Deploying Luna Sentia${APP:+$([[ $APP != sentia ]] && echo " and Luna ${APP^}")} on this machine"
     pull_images "$SENTIA_DIR" sentia postgres auth monitor || { report; exit 1; }
     if [[ $APP != sentia ]]; then
