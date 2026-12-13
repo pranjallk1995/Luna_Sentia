@@ -46,7 +46,7 @@ jobs:
 
   apps:
     name: >-
-      Deploy Test: Luna ${{ fromJSON('{"visia":"Visia","vita":"Vita","lumia":"Lumia","fiora":"Fiora","lexia":"Lexia","vibia":"Vibia","scientia":"Scientia","socia":"Socia","unia":"Unia"}')[matrix.app] }}
+      Deploy Test: Luna ${{ fromJSON('{"visia":"Visia","vita":"Vita","lumia":"Lumia","fiora":"Fiora","lexia":"Lexia","vibia":"Vibia","scientia":"Scientia","socia":"Socia","unia":"Unia","sentia":"apps (none for Sentia)","all":"apps"}')[matrix.app || inputs.app || 'all'] }}
     needs: sentia
     if: (inputs.app || 'all') != 'sentia'
     runs-on: ubuntu-latest
