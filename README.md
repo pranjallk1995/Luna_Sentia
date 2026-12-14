@@ -11,7 +11,7 @@
 network the apps share. Start Sentia and any Luna app you clone beside it with one command.
 
 <p align="center">
-  <a href="monitor/app/static/showcase/luna-sentia-showcase.mp4"><img src="assets/luna-sentia-showcase.webp" alt="Signing in, adding a person, hiding an app from everyone but the owner, approving an assistant, then the model monitor: what is on the GPU, each app's calls, and the last 7 days" width="900"></a>
+  <a href="monitor/app/static/showcase/luna-sentia-showcase.mp4"><img src="assets/luna-sentia-showcase.webp" alt="The owner's home and users page (accounts blurred), the model monitor live and over time, then the shared Neo4j graph and Adminer behind the sign-on width="900"></a>
 </p>
 
 <p align="center"><em>Signing in, adding a person, hiding an app, approving an assistant, then the model monitor. Select it for the sharper video.</em></p>
