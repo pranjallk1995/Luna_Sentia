@@ -166,13 +166,14 @@
 	reverse_proxy @bolt luna-sentia-graph:7687 {
 		import backend
 	}
-	# A page (not Browser's own requests, which ask for JSON) opened without a connection: connect over HTTPS.
+	# A page (not Browser's own requests, which ask for JSON) opened without a connection: connect over HTTPS, on
+	# the tunnel's port 443 (without one Browser tries Neo4j's own, 7473).
 	@open {
 		path / /browser /browser/
 		header Accept *text/html*
 		not query connectURL=*
 	}
-	redir @open /browser/?connectURL=https://neo4j@{host} 302
+	redir @open /browser/?connectURL=https://neo4j@{host}:443 302
 	reverse_proxy luna-sentia-graph:7474 {
 		import backend
 		header_up -X-Forwarded-Host
