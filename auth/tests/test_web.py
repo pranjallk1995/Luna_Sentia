@@ -229,7 +229,10 @@ class SingleSignOnTests(unittest.TestCase):
         elsewhere = {**public, "X-Forwarded-Host": "evil.example"}
         self.assertEqual(self.client.get("/gate/owner", headers=elsewhere).status_code, 401)
         self.sign_in()
-        self.assertEqual(self.client.get("/gate/owner", headers=public).status_code, 204)
+        through = self.client.get("/gate/owner", headers=public)
+        self.assertEqual(through.status_code, 204)
+        self.assertEqual((through.headers["x-luna-login"], through.headers["x-luna-email"]), ("owner", "me@example.com"))
+        self.assertTrue(through.headers["x-luna-name"])
         self.client.cookies.clear()
         self.store.add_user("friend@example.com")
         self.google.profile = {"email": "friend@example.com", "email_verified": True}

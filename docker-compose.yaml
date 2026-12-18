@@ -293,8 +293,9 @@ services:
           - luna-sentia-adminer
 
   # Code quality for every Luna app, side by side on its Projects page (http://localhost:19003). Its data is in
-  # the lunasonar database; sonar-scanner below fills it, nightly and with ./luna.sh sonar. Sign in as admin with
-  # LUNASENTIA_SONAR_PASSWORD (the first scan sets it; until then it is admin/admin).
+  # the lunasonar database; sonar-scanner below fills it, nightly and with ./luna.sh sonar. On a public hostname the
+  # owner is signed in by Luna's sign-on; here, sign in as admin with LUNASENTIA_SONAR_PASSWORD (the first scan sets
+  # it; until then it is admin/admin).
   sonarqube:
     image: sonarqube:26.10.0.133078-community
     restart: unless-stopped
@@ -306,12 +307,15 @@ services:
       SONAR_JDBC_USERNAME: lunasonar
       SONAR_JDBC_PASSWORD: ${LUNASONAR_DB_PASSWORD:-lunasonar-dev}
       SONAR_TELEMETRY_ENABLE: "false"
+      # Sign-in from the proxy's headers: on a public hostname, Sentia's sign-on lets the owner in (proxy/Caddyfile).
+      SONAR_WEB_SSO_ENABLE: "true"
     volumes:
       - sonarqube_data:/opt/sonarqube/data
       - sonarqube_extensions:/opt/sonarqube/extensions
       - sonarqube_logs:/opt/sonarqube/logs
-    ports:
-      - "127.0.0.1:19003:9000"
+    # Its port, 19003, is the proxy's, which signs the owner in on a public hostname.
+    expose:
+      - "9000"
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:9000/api/system/status | grep -q '\"status\":\"UP\"'"]
       interval: 20s
@@ -350,6 +354,7 @@ services:
       - "127.0.0.1:19474:19474"
       - "127.0.0.1:19004:19004"
       - "127.0.0.1:19000:19000"
+      - "127.0.0.1:19003:19003"
       - "127.0.0.1:19687:19687"
     networks:
       sentia_network:

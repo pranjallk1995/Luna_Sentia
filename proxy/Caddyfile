@@ -115,6 +115,42 @@
 	}
 }
 
+# SonarQube, every app's code quality. On a public hostname (a tunnel to 127.0.0.1:19003, e.g.
+# https://sonarcube.lunaapps.fyi) Sentia's sign-on signs the owner in: they are let through with their login in the
+# headers SonarQube trusts (sonar.web.sso), as one of its administrators. A request with a token (the code quality
+# tests' scanner) goes straight to SonarQube, which checks the token itself. On this machine (localhost) it opens
+# directly, to SonarQube's own sign-in (admin and LUNASENTIA_SONAR_PASSWORD). No visitor's own login headers ever
+# reach it.
+:19003 {
+	request_header -X-Forwarded-Login
+	request_header -X-Forwarded-Email
+	request_header -X-Forwarded-Name
+	request_header -X-Forwarded-Groups
+	@token header Authorization *
+	@local host localhost 127.0.0.1
+	handle @token {
+		reverse_proxy luna-sentia-sonarqube:9000 {
+			import backend
+		}
+	}
+	handle @local {
+		reverse_proxy luna-sentia-sonarqube:9000 {
+			import backend
+		}
+	}
+	handle {
+		forward_auth luna-sentia-auth:8000 {
+			uri /gate/owner
+			header_up X-Forwarded-Proto https
+			copy_headers X-Luna-Login>X-Forwarded-Login X-Luna-Email>X-Forwarded-Email X-Luna-Name>X-Forwarded-Name
+		}
+		request_header X-Forwarded-Groups "sonar-administrators,sonar-users"
+		reverse_proxy luna-sentia-sonarqube:9000 {
+			import backend
+		}
+	}
+}
+
 # The graph on a public hostname (a tunnel to 127.0.0.1:19004, e.g. https://neo4j.lunaapps.fyi), for the owner
 # only: Sentia's sign-on checks every request first, and sends anyone signed out to sign in. One address serves
 # both Neo4j Browser and the Bolt connection it opens over a WebSocket (connect to bolt+s://<host>:443).

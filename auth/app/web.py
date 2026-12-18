@@ -199,10 +199,17 @@ class SignOn:
         Neo4j Browser on a public hostname is one: the graph holds every person's documents. The proxy sends the
         original request's cookies and its address (X-Forwarded-Proto, -Host, -Uri). Signed out, a browser is sent
         to sign in and back; anyone signed in but the owner is refused.
+
+        Letting the owner through, it says who they are, for a page that signs people in from the proxy's headers
+        (SonarQube): X-Luna-Login (always "owner"), X-Luna-Email and X-Luna-Name.
         """
         user = self.current(request)
         if user is not None and user["user_id"] == OWNER_ID:
-            return Response(status_code=204)
+            return Response(status_code=204, headers={
+                "X-Luna-Login": "owner",
+                "X-Luna-Email": user["email"],
+                "X-Luna-Name": (user["name"] or "Owner").encode("ascii", "replace").decode(),
+            })
         if user is not None:
             return page("Not authorized", "Only the owner may open this page.", 403)
         headers = request.headers

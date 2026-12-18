@@ -1,0 +1,37 @@
+# Deploy Test: Luna Sentia, after each repository's code quality tests: on a fresh runner without a GPU, deploy Luna
+# Sentia with luna.sh as a fresh clone would (the default owner, who signs in with one click, without Google OAuth),
+# with SonarQube, and check it (ci/run-check.sh). Sentia runs its release, or, in Luna Sentia's own repository, the
+# images of the commit under test. Every repository's sonar-scan.yml calls this; it can be run here by hand too.
+name: Deploy Test - Luna Sentia
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sentia:
+    name: "Deploy Test: Luna Sentia"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # SonarQube's search engine needs more memory maps than a runner allows by default.
+      - name: Let SonarQube start
+        run: sudo sysctl -w vm.max_map_count=524288
+
+      - name: Check out Luna Sentia
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/Luna_Sentia
+          ref: ${{ github.repository == format('{0}/Luna_Sentia', github.repository_owner) && github.sha || 'main' }}
+          path: apps/Luna_Sentia
+          fetch-depth: 0
+
+      - name: Deploy Luna Sentia and check it
+        env:
+          UNDER_TEST: ${{ github.repository == format('{0}/Luna_Sentia', github.repository_owner) && 'sentia' || '' }}
+          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: bash apps/Luna_Sentia/ci/run-check.sh "$PWD/apps" sentia

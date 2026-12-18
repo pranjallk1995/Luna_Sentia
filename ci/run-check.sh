@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy Luna Sentia, or Sentia and one app, with luna.sh as a fresh clone would, then check that it works: every
 # port answers its health check, the owner can sign in, a signed-in page knows them, and the MCP servers turn away
-# a request without a token. CI runs this on a runner without a GPU (.github/workflows/run-check.yml).
+# a request without a token. CI runs this on a runner without a GPU (.github/workflows/deploy-sentia.yml and deploy-app.yml).
 #
 #   ci/run-check.sh ROOT APP
 #
@@ -130,6 +130,31 @@ check_sentia() {
             || fail "PostgreSQL has no $db database"
     done
     pass "PostgreSQL holds every app's database"
+    [[ -n $(docker ps -q --filter name=luna_sentia-sonarqube-1) ]] && check_sonarqube
+}
+
+# SonarQube on a public hostname: Sentia's sign-on lets only the owner in, as an administrator; a stranger, or one who
+# sends SonarQube's login header themselves, is stopped at the proxy.
+check_sonarqube() {
+    local public=(-H "Host: sonar.luna.test") deadline=$((SECONDS + 600)) me
+    until curl -s --max-time 5 http://localhost:19003/api/system/status | grep -q '"status":"UP"'; do
+        ((SECONDS < deadline)) || { fail "SonarQube did not start within 10 minutes"; return; }
+        sleep 10
+    done
+    pass "SonarQube is up behind the proxy"
+    : >"$JAR"
+    [[ $(curl -s -o /dev/null -w '%{http_code}' "${public[@]}" http://localhost:19003/projects) == 401 ]] \
+        && pass "SonarQube on a public hostname turns away a stranger" || fail "SonarQube let a stranger through"
+    [[ $(curl -s -o /dev/null -w '%{http_code}' "${public[@]}" -H "X-Forwarded-Login: admin" \
+         http://localhost:19003/api/users/current) == 401 ]] \
+        && pass "a forged login header does not get past the proxy" || fail "a forged login header got past the proxy"
+    sign_in "http://localhost:19001/"
+    me="$(curl -s -b "$JAR" "${public[@]}" http://localhost:19003/api/users/current)"
+    if [[ $me == *'"login":"owner"'* && $me == *'"isLoggedIn":true'* && $me == *'"admin"'* ]]; then
+        pass "SonarQube signs the owner in from Luna's sign-on, as an administrator"
+    else
+        fail "SonarQube did not sign the owner in: ${me:0:300}"
+    fi
 }
 
 # The ports Sentia's proxy serves for the app, as "port kind" lines (kind: ui or mcp), from its Caddyfile.
@@ -197,7 +222,8 @@ main() {
     fi
     # Only the small embedding model: enough for Ollama to hold a model, without the chat models' gigabytes.
     started=$SECONDS
-    if ! LUNA_SONARQUBE=off SENTIA_MODELS="${SENTIA_MODELS:-qwen3-embedding:0.6b}" \
+    # SonarQube only when Sentia is deployed alone: it takes minutes to start, and its sign-in is Sentia's to test.
+    if ! LUNA_SONARQUBE="$([[ $APP == sentia ]] && echo on || echo off)" SENTIA_MODELS="${SENTIA_MODELS:-qwen3-embedding:0.6b}" \
         "$SENTIA_DIR/luna.sh" start --no-pull $([[ $APP != sentia ]] && echo "$APP"); then
         fail "luna.sh start did not finish"
     else
