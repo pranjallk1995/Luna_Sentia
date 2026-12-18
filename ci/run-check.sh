@@ -149,7 +149,9 @@ check_sonarqube() {
          http://localhost:19003/api/users/current) == 401 ]] \
         && pass "a forged login header does not get past the proxy" || fail "a forged login header got past the proxy"
     sign_in "http://localhost:19001/"
-    me="$(curl -s -b "$JAR" "${public[@]}" http://localhost:19003/api/users/current)"
+    # Given as a header: with Host: set, curl would match the cookie jar against that host and send nothing.
+    me="$(curl -s -H "Cookie: luna_sso=$(awk '$6 == "luna_sso" { print $7 }' "$JAR")" "${public[@]}" \
+        http://localhost:19003/api/users/current)"
     if [[ $me == *'"login":"owner"'* && $me == *'"isLoggedIn":true'* && $me == *'"admin"'* ]]; then
         pass "SonarQube signs the owner in from Luna's sign-on, as an administrator"
     else
