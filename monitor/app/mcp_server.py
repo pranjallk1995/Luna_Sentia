@@ -59,6 +59,9 @@ get_gpu_history for utilisation, VRAM, power, and temperature over time, list_mo
 for individual model calls with their timings, and get_model_usage for totals per app and
 model with signals on whether a batching server such as vLLM would help, and get_storage for the disk each
 app takes (its database and its volumes). Times are UTC.
+get_showcase_video links every Luna app's showcase video (Fiora, Lexia, Lumia, Scientia, Sentia, Socia, Unia,
+Vibia, Visia and Vita): short tours that play in a browser without signing in. Use it when the owner asks
+what an app does, how it looks, or for a demo, of any Luna app, not only Sentia.
 Under WSL the driver cannot split VRAM by process, so vram_used_mb counts everything on
 the card; ollama_vram_mb is Ollama's own share."""
 
