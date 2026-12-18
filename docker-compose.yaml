@@ -332,6 +332,13 @@ services:
   proxy:
     image: caddy:2.11.8-alpine
     restart: unless-stopped
+    # Neo4j Browser on its public hostname is signed in by the proxy (proxy/Caddyfile, :19004): the graph's login,
+    # encoded for an Authorization header, is worked out here so it never sits in a file.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - export SENTIA_GRAPH_BASIC="$$(printf 'neo4j:%s' "$$SENTIA_GRAPH_PASSWORD" | base64 | tr -d '\n')"; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    environment:
+      SENTIA_GRAPH_PASSWORD: ${SENTIA_GRAPH_PASSWORD:-lunasentia-dev}
     volumes:
       - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
     ports:

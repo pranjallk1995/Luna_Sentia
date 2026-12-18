@@ -130,7 +130,29 @@ check_sentia() {
             || fail "PostgreSQL has no $db database"
     done
     pass "PostgreSQL holds every app's database"
+    check_graph_browser
     [[ -n $(docker ps -q --filter name=luna_sentia-sonarqube-1) ]] && check_sonarqube
+}
+
+# The owner's session from the cookie jar, as a header: with Host: set, curl would match the jar against that host
+# and send nothing.
+session_cookie() { echo "Cookie: luna_sso=$(awk '$6 == "luna_sso" { print $7 }' "$JAR")"; }
+
+# Neo4j Browser on a public hostname: only the owner gets through, and the proxy signs their queries in to the graph.
+check_graph_browser() {
+    local public=(-H "Host: neo4j.luna.test") answer
+    : >"$JAR"
+    [[ $(curl -s -o /dev/null -w '%{http_code}' "${public[@]}" http://localhost:19004/browser/) == 401 ]] \
+        && pass "Neo4j Browser on a public hostname turns away a stranger" || fail "Neo4j Browser let a stranger through"
+    sign_in "http://localhost:19001/"
+    answer="$(curl -s -o /dev/null -w '%{redirect_url}' "${public[@]}" -H "$(session_cookie)" -H 'Accept: text/html' \
+        http://localhost:19004/browser/)"
+    [[ $answer == *"connectURL=https://neo4j@neo4j.luna.test"* ]] && pass "Neo4j Browser opens connecting over HTTPS as neo4j" \
+        || fail "Neo4j Browser did not open with its connection: ${answer:-no redirect}"
+    answer="$(curl -s "${public[@]}" -H "$(session_cookie)" -H 'Content-Type: application/json' \
+        -d '{"statement":"RETURN 1 AS one"}' http://localhost:19004/db/neo4j/query/v2)"
+    [[ $answer == *'"values":[[1]]'* ]] && pass "the proxy signs the owner's graph queries in, with no password from them" \
+        || fail "the owner's graph query was not signed in: ${answer:0:200}"
 }
 
 # SonarQube on a public hostname: Sentia's sign-on lets only the owner in, as an administrator; a stranger, or one who
@@ -149,9 +171,7 @@ check_sonarqube() {
          http://localhost:19003/api/users/current) == 401 ]] \
         && pass "a forged login header does not get past the proxy" || fail "a forged login header got past the proxy"
     sign_in "http://localhost:19001/"
-    # Given as a header: with Host: set, curl would match the cookie jar against that host and send nothing.
-    me="$(curl -s -H "Cookie: luna_sso=$(awk '$6 == "luna_sso" { print $7 }' "$JAR")" "${public[@]}" \
-        http://localhost:19003/api/users/current)"
+    me="$(curl -s -H "$(session_cookie)" "${public[@]}" http://localhost:19003/api/users/current)"
     if [[ $me == *'"login":"owner"'* && $me == *'"isLoggedIn":true'* && $me == *'"admin"'* ]]; then
         pass "SonarQube signs the owner in from Luna's sign-on, as an administrator"
     else

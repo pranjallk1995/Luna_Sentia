@@ -152,8 +152,10 @@
 }
 
 # The graph on a public hostname (a tunnel to 127.0.0.1:19004, e.g. https://neo4j.lunaapps.fyi), for the owner
-# only: Sentia's sign-on checks every request first, and sends anyone signed out to sign in. One address serves
-# both Neo4j Browser and the Bolt connection it opens over a WebSocket (connect to bolt+s://<host>:443).
+# only: Sentia's sign-on checks every request first, and sends anyone signed out to sign in. Neo4j Browser opens
+# connecting over HTTPS (Neo4j's Query API) as neo4j, with the user filled in: the proxy signs each of its requests
+# in with SENTIA_GRAPH_PASSWORD, so the owner clicks Connect once, with no password, and Browser reconnects by
+# itself after that. A Bolt connection over a WebSocket (bolt+s://<host>:443) still signs in with its own password.
 :19004 {
 	forward_auth luna-sentia-auth:8000 {
 		uri /gate/owner
@@ -164,9 +166,18 @@
 	reverse_proxy @bolt luna-sentia-graph:7687 {
 		import backend
 	}
+	# A page (not Browser's own requests, which ask for JSON) opened without a connection: connect over HTTPS.
+	@open {
+		path / /browser /browser/
+		header Accept *text/html*
+		not query connectURL=*
+	}
+	redir @open /browser/?connectURL=https://neo4j@{host} 302
 	reverse_proxy luna-sentia-graph:7474 {
 		import backend
 		header_up -X-Forwarded-Host
+		# Set by the proxy's start (docker-compose.yaml) from SENTIA_GRAPH_PASSWORD.
+		header_up Authorization "Basic {$SENTIA_GRAPH_BASIC}"
 	}
 }
 
