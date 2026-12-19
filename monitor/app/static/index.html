@@ -164,6 +164,32 @@
       </dl>
     </section>
   </section>
+  <section class="sm-card sm-models" aria-labelledby="models-title">
+    <div class="sm-card-head"><h2 id="models-title">Models, app by app</h2><span class="sm-note">Each app's defaults; an app's .env can change them</span></div>
+    <div class="lv-table-scroll">
+      <table>
+        <thead><tr><th scope="col">App</th><th scope="col">Model</th><th scope="col">What for</th><th scope="col">Runs in</th></tr></thead>
+        <tbody>
+          <tr><th scope="rowgroup" rowspan="4">Luna Socia</th><td><code>huihui_ai/qwen3-abliterated:8b</code></td><td>Her chat replies, picture descriptions, and reading chats for what to remember</td><td>Ollama</td></tr>
+          <tr><td><code>huihui_ai/qwen3-vl-abliterated:8b-instruct</code></td><td>Seeing the photos you send</td><td>Ollama</td></tr>
+          <tr><td><code>qwen3-embedding:0.6b</code></td><td>Recalling her memories by topic</td><td>Ollama</td></tr>
+          <tr><td>Qwen-Image 2.1 Turbo · Whisper <code>large-v3-turbo</code> · Kokoro · InsightFace <code>buffalo_l</code></td><td>Pictures of her · your voice messages · her voice · whose faces are in a photo</td><td>Sentia's image model · Socia</td></tr>
+          <tr><th scope="rowgroup" rowspan="2">Luna Visia</th><td><code>huihui_ai/qwen3-vl-abliterated:8b-instruct</code></td><td>Captions and tags for every image</td><td>Ollama</td></tr>
+          <tr><td><code>google/siglip2-base-patch16-224</code> · Qwen-Image 2.1 Turbo</td><td>Meaning search · drawing and editing images</td><td>Visia · Sentia's image model</td></tr>
+          <tr><th scope="rowgroup" rowspan="2">Luna Lexia</th><td><code>huihui_ai/qwen3-vl-abliterated:8b-instruct</code> · <code>qwen3-embedding:0.6b</code></td><td>Reading documents · semantic search</td><td>Ollama</td></tr>
+          <tr><td>Docling (layout, tables, OCR)</td><td>Each document's pages before the vision model reads them</td><td>Lexia</td></tr>
+          <tr><th scope="rowgroup" rowspan="2">Luna Vibia</th><td><code>huihui_ai/qwen3-vl-abliterated:8b-instruct</code></td><td>Captions for every track</td><td>Ollama</td></tr>
+          <tr><td>CLAP <code>laion/clap-htsat-unfused</code> · Qwen-Image 2.1 Turbo</td><td>Hearing tracks for search and mood · cover art</td><td>Vibia · Sentia's image model</td></tr>
+          <tr><th scope="row">Luna Fiora</th><td><code>huihui_ai/qwen3-vl-abliterated:8b-instruct</code></td><td>Reading transactions from emails and receipts</td><td>Ollama</td></tr>
+          <tr><th scope="row">Luna Scientia</th><td><code>qwen3-embedding:0.6b</code> · Qwen-Image 2.1 Turbo</td><td>Searching what you learned · entry pictures</td><td>Ollama · Sentia's image model</td></tr>
+          <tr><th scope="row">Luna Vita</th><td>Qwen-Image 2.1 Turbo</td><td>Food pictures</td><td>Sentia's image model</td></tr>
+          <tr><th scope="row">Luna Lumia</th><td>Qwen-Image 2.1 Turbo</td><td>Pictures for rooms and lights</td><td>Sentia's image model</td></tr>
+          <tr><th scope="row">Luna Unia</th><td>None</td><td>It only links the apps</td><td>–</td></tr>
+          <tr><th scope="row">Luna Sentia</th><td><code>huihui_ai/qwen3-abliterated:8b</code> · <code>qwen3-embedding:0.6b</code> · Qwen-Image 2.1 Turbo</td><td>Keeps Socia's chat and embedding models loaded · draws every app's pictures</td><td>Ollama · its image model</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
   <footer class="lv-footer">__BRAND__</footer>
 </main>
 <div class="sm-tip" id="tip" role="tooltip" hidden></div>

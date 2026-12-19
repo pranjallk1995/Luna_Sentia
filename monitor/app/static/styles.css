@@ -307,6 +307,16 @@ code { font-size: 0.95em; color: var(--lv-text); }
 .sm-terms dt { display: flex; gap: 0.45rem; align-items: baseline; font-weight: 600; }
 .sm-terms dd { margin: 0; color: #d4d4d4; }
 
+/* Models, app by app: under every tab. */
+.sm-models { margin-top: 1.25rem; }
+.sm-models table { width: 100%; min-width: 44rem; border-collapse: collapse; font-size: var(--luna-text-small); }
+.sm-models th, .sm-models td { padding: 0.45rem 0.6rem; border-top: 1px solid var(--lv-border); text-align: left; vertical-align: top; }
+.sm-models thead th { border-top: 0; color: var(--lv-muted); font-weight: 600; }
+.sm-models tbody th { font-weight: 650; white-space: nowrap; }
+.sm-models td { color: #d4d4d4; }
+.sm-models td:last-child { color: var(--lv-muted); white-space: nowrap; }
+.sm-models code { font-size: 0.95em; overflow-wrap: anywhere; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
